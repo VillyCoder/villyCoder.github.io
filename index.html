@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Antonio Vilarta Gil (VillyCoder). Desarrollo web, automatización con IA, sistemas, hardware e ingeniería inversa.">
+  <meta name="theme-color" content="#0a0a0a">
+  <title>Antonio Vilarta Gil · VillyCoder</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Source+Code+Pro:wght@400;600;700&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.16.0/devicon.min.css">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%230a0a0a'/><text x='16' y='22' text-anchor='middle' font-family='monospace' font-weight='700' font-size='15' fill='%23ee1f66'>AV</text></svg>">
+</head>
+<body>
+  <a class="skip" href="#main">Saltar al contenido</a>
+
+  <header class="nav">
+    <div class="wrap nav__in">
+      <a href="#top" class="nav__logo" aria-label="Inicio">AVG<span>_</span></a>
+      <nav aria-label="Secciones">
+        <ul class="nav__links">
+          <li><a href="#proyectos">Proyectos</a></li>
+          <li class="nav__opt"><a href="#laboratorio">Laboratorio</a></li>
+          <li class="nav__opt"><a href="#rust">Rust</a></li>
+          <li><a href="#juego">Juego</a></li>
+          <li><a href="#contacto">Contacto</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- HERO -->
+    <section class="hero" id="top">
+      <div class="wrap hero__in">
+        <div class="hero__copy">
+          <p class="tag">[ villycoder ]</p>
+          <h1 class="hero__name">Antonio Vilarta Gil</h1>
+          <p class="hero__lead">Desarrollador web. Construyo aplicaciones, automatizaciones con IA y herramientas propias, y cuando algo no tiene documentación, <em class="hl">lo desmonto</em> para entenderlo.</p>
+          <div class="hero__cta">
+            <a href="#proyectos" class="btn btn--primary">Ver proyectos</a>
+            <a href="https://github.com/villyCoder" class="btn btn--ghost" target="_blank" rel="noopener">GitHub</a>
+          </div>
+          <dl class="facts">
+            <div><dt>tiendas online en producción</dt><dd>8+</dd></div>
+            <div><dt>primer trabajo en informática</dt><dd>2016</dd></div>
+            <div><dt>aprendiendo ahora</dt><dd>Rust</dd></div>
+          </dl>
+        </div>
+
+        <div class="term">
+          <div class="term__bar"><span>[ terminal ]</span><span>~/villy</span></div>
+          <div class="term__out" id="termOut" role="log" aria-live="polite" tabindex="0" aria-label="Salida de la terminal">
+            <p><span class="term__ps">$</span> whoami</p>
+            <p class="term__res">antonio vilarta gil · villycoder
+desarrollo web · automatización e ia · sistemas · hardware · ingeniería inversa</p>
+            <p class="term__dim">escribe <b>help</b> o pulsa un comando</p>
+          </div>
+          <form class="term__in" id="termForm" autocomplete="off">
+            <label for="termInput" class="term__ps">$</label>
+            <input id="termInput" type="text" spellcheck="false" autocapitalize="off" placeholder="escribe un comando" aria-label="Escribe un comando">
+          </form>
+          <div class="term__btns" role="group" aria-label="Comandos">
+            <button type="button" data-cmd="whoami">whoami</button>
+            <button type="button" data-cmd="projects">projects</button>
+            <button type="button" data-cmd="play">play</button>
+            <button type="button" data-cmd="help">help</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- QUE HAGO -->
+    <section class="sec" id="que-hago" aria-labelledby="t-hago">
+      <div class="wrap">
+        <h2 class="sec__title" id="t-hago">Qué <em class="hl">hago</em></h2>
+        <ol class="does">
+          <li>
+            <span class="does__n">01</span>
+            <h3>Web</h3>
+            <p>Aplicaciones completas con PHP, Node.js, React o Angular, y tiendas PrestaShop y WordPress en producción.</p>
+            <p class="does__ev">Huellas · Mundial 2026 · productbadges</p>
+          </li>
+          <li>
+            <span class="does__n">02</span>
+            <h3>Automatización e IA</h3>
+            <p>Bots con Playwright, modelos de lenguaje locales con Ollama y scripts de Python para cargar y limpiar catálogos.</p>
+            <p class="does__ev">Job Bot</p>
+          </li>
+          <li>
+            <span class="does__n">03</span>
+            <h3>Sistemas</h3>
+            <p>Redes, servidores, dominios y SSL, videovigilancia, Docker, y migraciones de hosting sin perder posicionamiento.</p>
+            <p class="does__ev">Huellas · experiencia</p>
+          </li>
+          <li>
+            <span class="does__n">04</span>
+            <h3>Hardware</h3>
+            <p>Diagnóstico y microsoldadura de móviles y PCs; periféricos USB propios con Arduino y ESP32.</p>
+            <p class="does__ev">Handbrake · StreamDeckVC26</p>
+          </li>
+          <li>
+            <span class="does__n">05</span>
+            <h3>Ingeniería inversa</h3>
+            <p>Leer binarios, bundles y tráfico para entender cómo funciona algo que no trae manual, y rehacer la pieza que haga falta.</p>
+            <p class="does__ev"><a href="#laboratorio">Ver el laboratorio</a></p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- PROYECTOS -->
+    <section class="sec" id="proyectos" aria-labelledby="t-proy">
+      <div class="wrap">
+        <h2 class="sec__title" id="t-proy">Proyectos <em class="hl">destacados</em></h2>
+        <p class="sec__lead">Pulsa <b>Desensámblame</b> en cualquier tarjeta para ver cómo está hecho por dentro. Los vídeos solo se descargan si los pides.</p>
+
+        <div class="projects">
+
+          <article class="card">
+            <button type="button" class="media" data-video="assets/projects/huellas.mp4" aria-label="Reproducir vídeo de Huellas (49 s)">
+              <img src="assets/projects/posters/huellas.jpg" alt="" loading="lazy" width="800" height="450">
+              <span class="media__play">vídeo · 0:49</span>
+            </button>
+            <div class="card__body">
+              <p class="tag">[ web ] [ docker ]</p>
+              <h3>Huellas</h3>
+              <p class="card__sub">Plataforma de adopción y animales perdidos</p>
+              <p>Mapa de alertas y avistamientos geolocalizados, carteles en PDF con código QR, usuarios con roles, feed social y panel de administración.</p>
+              <ul class="chips"><li>PHP</li><li>MySQL</li><li>API REST</li><li>Leaflet</li><li>JavaScript</li><li>Docker Compose</li></ul>
+              <div class="card__foot">
+                <button type="button" class="dis" role="switch" aria-checked="false" aria-controls="dis-huellas">Desensámblame</button>
+              </div>
+              <div class="dis__panel" id="dis-huellas" hidden>
+                <dl>
+                  <div><dt>0x00 arquitectura</dt><dd>PHP orientado a objetos y MySQL detrás de una API REST de 7 endpoints; el frontend en JavaScript pinta el mapa con Leaflet. Todo levanta con Docker Compose.</dd></div>
+                  <div><dt>0x10 stack</dt><dd>PHP · MySQL · Leaflet · FPDF · JavaScript · Docker Compose</dd></div>
+                  <div><dt>0x20 lo difícil</dt><dd>Unir alertas, avistamientos y su posición en el mapa, y generar al vuelo el cartel imprimible con QR de cada alerta.</dd></div>
+                </dl>
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <button type="button" class="media" data-video="assets/projects/jobbot.mp4" aria-label="Reproducir vídeo de Job Bot (15 s)">
+              <img src="assets/projects/posters/jobbot.jpg" alt="" loading="lazy" width="800" height="450">
+              <span class="media__play">vídeo · 0:15</span>
+            </button>
+            <div class="card__body">
+              <p class="tag">[ ia ] [ automatización ]</p>
+              <h3>Job Bot</h3>
+              <p class="card__sub">Búsqueda de empleo automatizada</p>
+              <p>Recorre InfoJobs, Tecnoempleo e Indeed, filtra las ofertas con un modelo local, redacta cartas personalizadas y lleva el registro de candidaturas en un panel en tiempo real.</p>
+              <ul class="chips"><li>Python</li><li>Playwright</li><li>Flask</li><li>Ollama · Qwen</li><li>WebSockets</li></ul>
+              <div class="card__foot">
+                <button type="button" class="dis" role="switch" aria-checked="false" aria-controls="dis-jobbot">Desensámblame</button>
+              </div>
+              <div class="dis__panel" id="dis-jobbot" hidden>
+                <dl>
+                  <div><dt>0x00 arquitectura</dt><dd>Un módulo por portal con Playwright; el modelo local en Ollama puntúa cada oferta y escribe la carta; Flask y WebSockets enseñan el progreso y el log en directo.</dd></div>
+                  <div><dt>0x10 stack</dt><dd>Python · Playwright · Flask · WebSockets · Ollama</dd></div>
+                  <div><dt>0x20 lo difícil</dt><dd>Cada portal tiene formularios distintos, y hay que evitar candidaturas repetidas entre portales y sesiones.</dd></div>
+                </dl>
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <button type="button" class="media" data-video="assets/projects/lbv-launcher.mp4" aria-label="Reproducir vídeo de LBV Launcher (26 s)">
+              <img src="assets/projects/posters/lbv-launcher.jpg" alt="" loading="lazy" width="800" height="450">
+              <span class="media__play">vídeo · 0:26</span>
+            </button>
+            <div class="card__body">
+              <p class="tag">[ escritorio ]</p>
+              <h3>LBV Launcher</h3>
+              <p class="card__sub">Launcher para un servidor privado de Minecraft</p>
+              <p>Sincroniza mods, resource packs y shaders del servidor en cada cliente, enseña el estado del servidor y se actualiza solo.</p>
+              <ul class="chips"><li>Electron</li><li>React</li><li>TypeScript</li><li>Vite</li><li>Tailwind</li></ul>
+              <div class="card__foot">
+                <button type="button" class="dis" role="switch" aria-checked="false" aria-controls="dis-lbv">Desensámblame</button>
+              </div>
+              <div class="dis__panel" id="dis-lbv" hidden>
+                <dl>
+                  <div><dt>0x00 arquitectura</dt><dd>Electron con interfaz en React; los mods se descargan de GitHub Releases y el estado del servidor sale del ping de la lista de servidores de Minecraft.</dd></div>
+                  <div><dt>0x10 stack</dt><dd>Electron · React · TypeScript · Vite · Tailwind · Zustand · electron-builder</dd></div>
+                  <div><dt>0x20 lo difícil</dt><dd>Dejar cada cliente idéntico al servidor sin romper instalaciones: verificación SHA-256 por archivo, reparación y autoactualización.</dd></div>
+                </dl>
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <button type="button" class="media" data-video="assets/projects/mundial.mp4" aria-label="Reproducir vídeo de Mundial 2026 (39 s)">
+              <img src="assets/projects/posters/mundial.jpg" alt="" loading="lazy" width="800" height="450">
+              <span class="media__play">vídeo · 0:39</span>
+            </button>
+            <div class="card__body">
+              <p class="tag">[ web ] [ pwa ]</p>
+              <h3>Mundial 2026</h3>
+              <p class="card__sub">Seguimiento del Mundial en tiempo real</p>
+              <p>Marcadores en directo, cronología de cada partido, cuadro eliminatorio, clasificación y estadísticas. Se instala como app.</p>
+              <ul class="chips"><li>JavaScript</li><li>Node.js</li><li>PWA</li><li>Service Worker</li><li>API de ESPN</li></ul>
+              <div class="card__foot">
+                <button type="button" class="dis" role="switch" aria-checked="false" aria-controls="dis-mundial">Desensámblame</button>
+                <a class="link" href="https://mundialfutbol-26.vercel.app/" target="_blank" rel="noopener">En vivo ↗︎</a>
+                <a class="link" href="https://github.com/villyCoder/mundial-2026" target="_blank" rel="noopener">Código ↗︎</a>
+              </div>
+              <div class="dis__panel" id="dis-mundial" hidden>
+                <dl>
+                  <div><dt>0x00 arquitectura</dt><dd>SPA en JavaScript con módulos nativos; un servidor Node.js hace de proxy de ESPN, normaliza los datos y los cachea.</dd></div>
+                  <div><dt>0x10 stack</dt><dd>JavaScript ES modules · Node.js · Service Worker · localStorage</dd></div>
+                  <div><dt>0x20 lo difícil</dt><dd>ESPN bloquea las peticiones desde el navegador por CORS: hizo falta un proxy propio que traduzca su formato a uno limpio y estable.</dd></div>
+                </dl>
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <button type="button" class="media" data-video="assets/projects/handbrake.mp4" aria-label="Reproducir vídeo de Handbrake Arduino (12 s)">
+              <img src="assets/projects/posters/handbrake.jpg" alt="" loading="lazy" width="800" height="450">
+              <span class="media__play">vídeo · 0:12</span>
+            </button>
+            <div class="card__body">
+              <p class="tag">[ hardware ]</p>
+              <h3>Handbrake Arduino</h3>
+              <p class="card__sub">Freno de mano USB para simuladores</p>
+              <p>Periférico enchufar y jugar para juegos de conducción, con calibración ajustable del recorrido.</p>
+              <ul class="chips"><li>C++</li><li>Arduino Pro Micro</li><li>USB HID</li></ul>
+              <div class="card__foot">
+                <button type="button" class="dis" role="switch" aria-checked="false" aria-controls="dis-hb">Desensámblame</button>
+                <a class="link" href="https://github.com/villyCoder/handbrake-arduino-pro-micro" target="_blank" rel="noopener">Código ↗︎</a>
+              </div>
+              <div class="dis__panel" id="dis-hb" hidden>
+                <dl>
+                  <div><dt>0x00 arquitectura</dt><dd>Un potenciómetro en A0 de un Pro Micro (ATmega32U4, USB nativo); el firmware lo lee, lo mapea y lo publica como eje de un joystick USB.</dd></div>
+                  <div><dt>0x10 stack</dt><dd>C++ · Arduino Joystick Library · USB HID</dd></div>
+                  <div><dt>0x20 lo difícil</dt><dd>Calibrar el recorrido real del potenciómetro para que el eje llegue de punta a punta sin zonas muertas.</dd></div>
+                </dl>
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <button type="button" class="media" data-video="assets/projects/compvi.mp4" aria-label="Reproducir vídeo de CompVi (13 s)">
+              <img src="assets/projects/posters/compvi.jpg" alt="" loading="lazy" width="800" height="450">
+              <span class="media__play">vídeo · 0:13</span>
+            </button>
+            <div class="card__body">
+              <p class="tag">[ escritorio ]</p>
+              <h3>CompVi</h3>
+              <p class="card__sub">Compresor de vídeo con interfaz</p>
+              <p>Comprime varios vídeos a la vez con presets de resolución, control de calidad y aceleración por GPU NVIDIA.</p>
+              <ul class="chips"><li>Python</li><li>CustomTkinter</li><li>FFmpeg</li><li>NVENC</li><li>PyInstaller</li></ul>
+              <div class="card__foot">
+                <button type="button" class="dis" role="switch" aria-checked="false" aria-controls="dis-compvi">Desensámblame</button>
+                <a class="link" href="https://github.com/villyCoder/CompVi-VC26" target="_blank" rel="noopener">Código ↗︎</a>
+              </div>
+              <div class="dis__panel" id="dis-compvi" hidden>
+                <dl>
+                  <div><dt>0x00 arquitectura</dt><dd>Interfaz en CustomTkinter que lanza FFmpeg en segundo plano; se empaqueta como .exe con PyInstaller.</dd></div>
+                  <div><dt>0x10 stack</dt><dd>Python · CustomTkinter · FFmpeg · NVENC · PyInstaller</dd></div>
+                  <div><dt>0x20 lo difícil</dt><dd>Leer el progreso de FFmpeg sin congelar la ventana y estimar el tiempo restante.</dd></div>
+                </dl>
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <button type="button" class="media" data-video="assets/projects/badges.mp4" aria-label="Reproducir vídeo de productbadges (22 s)">
+              <img src="assets/projects/posters/badges.jpg" alt="" loading="lazy" width="800" height="450">
+              <span class="media__play">vídeo · 0:22</span>
+            </button>
+            <div class="card__body">
+              <p class="tag">[ e-commerce ]</p>
+              <h3>productbadges</h3>
+              <p class="card__sub">Módulo de PrestaShop</p>
+              <p>Etiquetas visuales reutilizables sobre los productos del catálogo: texto por idioma, colores y posición configurables.</p>
+              <ul class="chips"><li>PHP</li><li>MySQL</li><li>Smarty</li><li>JavaScript</li><li>PrestaShop</li></ul>
+              <div class="card__foot">
+                <button type="button" class="dis" role="switch" aria-checked="false" aria-controls="dis-badges">Desensámblame</button>
+                <a class="link" href="https://github.com/villyCoder/productbadges-avg" target="_blank" rel="noopener">Código ↗︎</a>
+              </div>
+              <div class="dis__panel" id="dis-badges" hidden>
+                <dl>
+                  <div><dt>0x00 arquitectura</dt><dd>Módulo para PrestaShop 1.7.8 con su pestaña en Catálogo; tres tablas propias y hooks que inyectan las etiquetas y su CSS en la tienda.</dd></div>
+                  <div><dt>0x10 stack</dt><dd>PHP · MySQL · Smarty · JavaScript · hooks de PrestaShop</dd></div>
+                  <div><dt>0x20 lo difícil</dt><dd>Instalar y desinstalar sin dejar rastro en la base de datos, y que funcione en varios idiomas.</dd></div>
+                </dl>
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="media media--diagram" role="img" aria-label="Esquema: placa ESP32 con 8 botones y pantalla OLED conectada por puerto serie a una aplicación de escritorio en Rust">
+              <svg viewBox="0 0 400 225" aria-hidden="true">
+                <rect x="20" y="60" width="130" height="105" rx="6" class="d-box"/>
+                <text x="85" y="88" class="d-t">ESP32</text>
+                <g class="d-keys"><rect x="36" y="104" width="18" height="18" rx="3"/><rect x="60" y="104" width="18" height="18" rx="3"/><rect x="84" y="104" width="18" height="18" rx="3"/><rect x="108" y="104" width="18" height="18" rx="3"/><rect x="36" y="128" width="18" height="18" rx="3"/><rect x="60" y="128" width="18" height="18" rx="3"/><rect x="84" y="128" width="18" height="18" rx="3"/><rect x="108" y="128" width="18" height="18" rx="3"/></g>
+                <rect x="250" y="60" width="130" height="105" rx="6" class="d-box"/>
+                <text x="315" y="88" class="d-t">app · Rust</text>
+                <text x="315" y="114" class="d-s">egui · bandeja</text>
+                <text x="315" y="134" class="d-s">atajos · perfiles</text>
+                <path d="M156 98 H244" class="d-line"/><path d="M244 128 H156" class="d-line"/>
+                <text x="200" y="90" class="d-s">botones →</text>
+                <text x="200" y="146" class="d-s">← cpu · ram · gpu</text>
+                <text x="200" y="200" class="d-s">[ puerto serie ]</text>
+              </svg>
+            </div>
+            <div class="card__body">
+              <p class="tag">[ hardware ] [ rust ] [ repo privado ]</p>
+              <h3>StreamDeckVC26</h3>
+              <p class="card__sub">Botonera de atajos hecha a mano</p>
+              <p>Ocho botones físicos que lanzan atajos en el PC y una pantalla OLED que enseña el uso de CPU, RAM y GPU.</p>
+              <ul class="chips"><li>ESP32</li><li>C++</li><li>Rust</li><li>egui</li><li>Python</li></ul>
+              <div class="card__foot">
+                <button type="button" class="dis" role="switch" aria-checked="false" aria-controls="dis-sd">Desensámblame</button>
+              </div>
+              <div class="dis__panel" id="dis-sd" hidden>
+                <dl>
+                  <div><dt>0x00 arquitectura</dt><dd>El ESP32 lee los botones y pinta la OLED (SSD1306); por el puerto serie manda las pulsaciones y recibe las métricas. En el PC, la versión 2 de la app está escrita en Rust.</dd></div>
+                  <div><dt>0x10 stack</dt><dd>ESP32 · C++ · Rust (eframe/egui, serialport, enigo, tray-icon) · Python en la primera versión</dd></div>
+                  <div><dt>0x20 lo difícil</dt><dd>Un protocolo serie sencillo en los dos sentidos y convertir cada pulsación en un atajo del sistema, con perfiles configurables.</dd></div>
+                </dl>
+              </div>
+            </div>
+          </article>
+
+        </div>
+
+        <div class="archive">
+          <h3 class="archive__t">[ archivo ] otros proyectos</h3>
+          <ul class="archive__list">
+<li>GestiHora</li><li>Inverbaran</li><li>GymOS</li><li>valdebebas</li><li>Calculator</li><li>FiveM scripts</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- LABORATORIO -->
+    <section class="sec" id="laboratorio" aria-labelledby="t-lab">
+      <div class="wrap">
+        <h2 class="sec__title" id="t-lab">Laboratorio de <em class="hl">ingeniería inversa</em></h2>
+        <div class="lab">
+          <div class="lab__goal">
+            <p class="tag">[ objetivo ]</p>
+            <p class="lab__big">Entender cómo funciona un programa, una web o un dispositivo cuando no hay documentación: qué hace, con quién habla y por qué falla.</p>
+            <p>Para integrarlo con otra cosa, depurarlo o rehacer la pieza que falta. Siempre sobre software y hardware propio o con permiso.</p>
+            <p class="tag">[ herramientas ]</p>
+            <ul class="chips">
+              <li>strings</li><li>otool · objdump</li><li>lldb</li><li>DevTools</li><li>captura de red</li><li>bundles JS / Electron</li><li>nmap</li><li>Python</li>
+            </ul>
+          </div>
+          <ol class="lab__steps">
+            <li><span>01</span><div><b>Acotar la pregunta</b><p>Qué quiero saber exactamente y cómo sabré que lo he entendido.</p></div></li>
+            <li><span>02</span><div><b>Mirar sin ejecutar</b><p>Formato, cadenas, símbolos, dependencias y estructura del artefacto.</p></div></li>
+            <li><span>03</span><div><b>Ejecutar y observar</b><p>Depurador, tráfico de red y registros mientras hace la tarea que interesa.</p></div></li>
+            <li><span>04</span><div><b>Apuntar pruebas y descartes</b><p>Cada conclusión con su evidencia; lo que no cuadra queda como pregunta abierta.</p></div></li>
+            <li><span>05</span><div><b>Reconstruir lo mínimo</b><p>Una versión propia de la pieza, probada contra el original.</p></div></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- STACK + RUST -->
+    <section class="sec" id="stack" aria-labelledby="t-stack">
+      <div class="wrap">
+        <h2 class="sec__title" id="t-stack">Con qué <em class="hl">trabajo</em></h2>
+        <div class="stack">
+          <div class="stack__g"><p class="tag">[ lenguajes ]</p><ul>
+            <li><i class="devicon-python-plain" aria-hidden="true"></i>Python</li>
+            <li><i class="devicon-javascript-plain" aria-hidden="true"></i>JavaScript</li>
+            <li><i class="devicon-typescript-plain" aria-hidden="true"></i>TypeScript</li>
+            <li><i class="devicon-php-plain" aria-hidden="true"></i>PHP</li>
+            <li><i class="devicon-cplusplus-plain" aria-hidden="true"></i>C++</li>
+            <li><i class="devicon-lua-plain" aria-hidden="true"></i>Lua</li>
+          </ul></div>
+          <div class="stack__g"><p class="tag">[ web ]</p><ul>
+            <li><i class="devicon-react-original" aria-hidden="true"></i>React</li>
+            <li><i class="devicon-angular-plain" aria-hidden="true"></i>Angular</li>
+            <li><i class="devicon-nodejs-plain" aria-hidden="true"></i>Node.js</li>
+            <li><i class="devicon-vitejs-plain" aria-hidden="true"></i>Vite</li>
+            <li><i class="devicon-electron-original" aria-hidden="true"></i>Electron</li>
+            <li><i class="devicon-html5-plain" aria-hidden="true"></i>HTML y CSS</li>
+          </ul></div>
+          <div class="stack__g"><p class="tag">[ backend y datos ]</p><ul>
+            <li><i class="devicon-fastapi-plain" aria-hidden="true"></i>FastAPI</li>
+            <li><i class="devicon-nestjs-original" aria-hidden="true"></i>NestJS</li>
+            <li><i class="devicon-flask-original" aria-hidden="true"></i>Flask</li>
+            <li><i class="devicon-mysql-original" aria-hidden="true"></i>MySQL</li>
+            <li><i class="devicon-sqlite-plain" aria-hidden="true"></i>SQLite</li>
+            <li><i class="devicon-docker-plain" aria-hidden="true"></i>Docker</li>
+          </ul></div>
+          <div class="stack__g"><p class="tag">[ ia, tiendas y hardware ]</p><ul>
+            <li><i class="devicon-playwright-plain" aria-hidden="true"></i>Playwright</li>
+            <li><i class="stack__dot" aria-hidden="true"></i>Ollama</li>
+            <li><i class="devicon-wordpress-plain" aria-hidden="true"></i>WordPress</li>
+            <li><i class="stack__dot" aria-hidden="true"></i>PrestaShop</li>
+            <li><i class="devicon-arduino-plain" aria-hidden="true"></i>Arduino</li>
+            <li><i class="stack__dot" aria-hidden="true"></i>ESP32</li>
+          </ul></div>
+        </div>
+
+        <div class="rust" id="rust" role="group" aria-labelledby="t-rust">
+          <div>
+            <svg class="oxido" viewBox="0 0 360 330" role="img" aria-labelledby="oxido-t">
+              <title id="oxido-t">Óxido, un robot de hojalata oxidada con cabeza de monitor antiguo, abre un libro de Rust y estudia</title>
+              <defs>
+                <filter id="cut" x="-15%" y="-15%" width="130%" height="135%">
+                  <feMorphology in="SourceAlpha" operator="dilate" radius="5" result="d"/>
+                  <feFlood flood-color="#fffaf0" result="pc"/><feComposite in="pc" in2="d" operator="in" result="paper"/>
+                  <feOffset in="d" dx="5" dy="8" result="o"/><feFlood flood-color="#3b2414" flood-opacity=".35" result="sc"/><feComposite in="sc" in2="o" operator="in" result="sh"/>
+                  <feMerge><feMergeNode in="sh"/><feMergeNode in="paper"/><feMergeNode in="SourceGraphic"/></feMerge>
+                </filter>
+                <pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="2" fill="#0d1a14"/></pattern>
+              </defs>
+              <g class="ox-burst" aria-hidden="true">
+                <path d="M180 150 L60 20 L110 18 Z M180 150 L300 10 L330 50 Z M180 150 L350 170 L340 210 Z M180 150 L20 190 L14 140 Z M180 150 L240 320 L190 326 Z M180 150 L80 300 L50 270 Z"/>
+              </g>
+              <ellipse cx="180" cy="306" rx="104" ry="12" fill="#3b2414" opacity=".2"/>
+              <g class="ox-body" filter="url(#cut)">
+                <!-- piernas -->
+                <rect x="138" y="252" width="26" height="44" rx="6" fill="#9aa5a9" stroke="#141414" stroke-width="4"/>
+                <rect x="196" y="252" width="26" height="44" rx="6" fill="#9aa5a9" stroke="#141414" stroke-width="4"/>
+                <path d="M128 296 h44 v10 h-44 z M188 296 h44 v10 h-44 z" fill="#4a4a52" stroke="#141414" stroke-width="4" stroke-linejoin="round"/>
+                <!-- torso -->
+                <rect x="112" y="168" width="136" height="96" rx="18" fill="#b3bdc1" stroke="#141414" stroke-width="4"/>
+                <path d="M118 236 q14 -10 26 2 q10 14 -4 22 h-12 q-12 -6 -10 -24z" fill="#c4572a"/>
+                <path d="M222 180 q14 2 18 16 q-8 6 -18 -2 q-6 -8 0 -14z" fill="#a8461f"/>
+                <circle cx="124" cy="180" r="3.5" fill="#141414"/><circle cx="236" cy="180" r="3.5" fill="#141414"/><circle cx="124" cy="252" r="3.5" fill="#141414"/><circle cx="236" cy="252" r="3.5" fill="#141414"/>
+                <!-- cabeza CRT -->
+                <g class="ox-head">
+                  <path d="M180 36 v-20" stroke="#141414" stroke-width="4"/>
+                  <circle class="ox-ant" cx="180" cy="12" r="8" fill="#c4572a" stroke="#141414" stroke-width="4"/>
+                  <rect x="96" y="34" width="168" height="134" rx="24" fill="#e6dcc4" stroke="#141414" stroke-width="4"/>
+                  <path d="M104 140 q10 -16 26 -6 q6 14 -10 22 q-14 0 -16 -16z" fill="#c4572a" opacity=".85"/>
+                  <path d="M240 46 q12 6 14 20 q-12 2 -16 -10z" fill="#a8461f" opacity=".85"/>
+                  <rect x="114" y="52" width="114" height="96" rx="18" fill="#0f1d17" stroke="#141414" stroke-width="4"/>
+                  <rect x="114" y="52" width="114" height="96" rx="18" fill="url(#scan)" opacity=".6"/>
+                  <g class="ox-eyes">
+                    <rect x="138" y="78" width="16" height="30" rx="8" fill="#ffb347"/>
+                    <rect x="188" y="78" width="16" height="30" rx="8" fill="#ffb347"/>
+                    <circle cx="146" cy="86" r="4" fill="#fff"/><circle cx="196" cy="86" r="4" fill="#fff"/>
+                  </g>
+                  <ellipse cx="132" cy="120" rx="9" ry="5" fill="#ee1f66" opacity=".55"/>
+                  <ellipse cx="210" cy="120" rx="9" ry="5" fill="#ee1f66" opacity=".55"/>
+                  <path d="M164 122 q7 7 14 0" fill="none" stroke="#ffb347" stroke-width="3.5" stroke-linecap="round"/>
+                  <circle cx="246" cy="78" r="7" fill="#4a4a52" stroke="#141414" stroke-width="3"/>
+                  <circle cx="246" cy="104" r="7" fill="#4a4a52" stroke="#141414" stroke-width="3"/>
+                </g>
+                <!-- libro -->
+                <g>
+                  <path d="M180 214 L112 204 L112 262 L180 270 Z" fill="#fffaf0" stroke="#141414" stroke-width="4" stroke-linejoin="round"/>
+                  <path d="M180 214 L248 204 L248 262 L180 270 Z" fill="#fffaf0" stroke="#141414" stroke-width="4" stroke-linejoin="round"/>
+                  <g stroke="#8d8d8d" stroke-width="2.5" stroke-linecap="round">
+                    <path d="M124 222 l42 5 M124 232 l36 4 M124 242 l42 5 M124 252 l28 3"/>
+                    <path d="M194 227 l42 -5 M194 237 l30 -3 M194 247 l42 -5"/>
+                  </g>
+                  <text x="192" y="258" font-family="Source Code Pro, monospace" font-size="9" font-weight="700" fill="#c4572a">fn main()</text>
+                  <path class="ox-page" d="M180 214 L238 206 L238 262 L180 270 Z" fill="#f6eedc" stroke="#141414" stroke-width="3" stroke-linejoin="round"/>
+                  <g class="ox-cover">
+                    <path d="M180 214 L248 204 L248 262 L180 270 Z" fill="#c4572a" stroke="#141414" stroke-width="4" stroke-linejoin="round"/>
+                    <text x="214" y="242" font-family="Source Code Pro, monospace" font-size="13" font-weight="700" fill="#fffaf0" text-anchor="middle">RUST</text>
+                  </g>
+                  <!-- manos -->
+                  <circle cx="110" cy="236" r="12" fill="#b3bdc1" stroke="#141414" stroke-width="4"/>
+                  <circle cx="250" cy="236" r="12" fill="#b3bdc1" stroke="#141414" stroke-width="4"/>
+                </g>
+              </g>
+              <g filter="url(#cut)" transform="translate(10 -8)">
+                <path d="M262 22 h78 a14 14 0 0 1 14 14 v30 a14 14 0 0 1 -14 14 h-50 l-16 16 l2 -16 h-14 a14 14 0 0 1 -14 -14 v-30 a14 14 0 0 1 14 -14 z" fill="#fff" stroke="#141414" stroke-width="3.5"/>
+                <text id="oxWord" x="300" y="56" font-family="Source Code Pro, monospace" font-size="13" font-weight="700" fill="#141414" text-anchor="middle">ownership</text>
+              </g>
+            </svg>
+          </div>
+          <div class="rust__copy">
+            <p class="rust__kicker">[ aprendiendo ]</p>
+            <h3 id="t-rust" class="rust__title">Rust, con Óxido</h3>
+            <p>Estoy aprendiendo Rust y usándolo donde tiene sentido: ya tengo en Rust una versión de la app de escritorio de StreamDeckVC26.</p>
+            <div class="learn">
+              <div class="learn__stage" id="learnStage">
+                <p class="learn__item is-on"><span class="learn__when">Ahora estoy aprendiendo</span> propiedad y préstamos en Rust.</p>
+              </div>
+              <div class="learn__ctrl">
+                <button type="button" class="learn__btn" id="learnPause" aria-pressed="false">Pausar</button>
+                <button type="button" class="learn__btn" id="learnNext">Siguiente</button>
+                <span class="learn__count" id="learnCount" aria-hidden="true"></span>
+              </div>
+            </div>
+            <p class="rust__note">Óxido es la mascota de esta sección: un robot de hojalata que se ha oxidado de tanto estudiar.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- JUEGO -->
+    <section class="sec" id="juego" aria-labelledby="t-juego">
+      <div class="wrap">
+        <h2 class="sec__title" id="t-juego">Dev <em class="hl">Circuit</em></h2>
+        <p class="sec__lead">Un juego de karts de papel hecho a mano en canvas, sin librerías: tú contra ChatGPT, Claude, Gemini, DeepSeek y Grok. Solo se descarga si lo abres.</p>
+        <div class="game" id="game">
+          <div class="game__poster">
+            <svg viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+              <defs><linearGradient id="gsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d1430"/><stop offset=".55" stop-color="#5b2a5e"/><stop offset="1" stop-color="#f08a4b"/></linearGradient></defs>
+              <rect width="640" height="360" fill="url(#gsky)"/>
+              <circle cx="320" cy="150" r="70" fill="#ffd9a0"/>
+              <g fill="#f08a4b"><rect x="250" y="160" width="140" height="4"/><rect x="250" y="174" width="140" height="6"/><rect x="250" y="190" width="140" height="8"/><rect x="250" y="208" width="140" height="10"/></g>
+              <path d="M0 230 L70 170 L140 205 L220 150 L300 210 L380 160 L470 200 L560 150 L640 190 V360 H0Z" fill="#38244a" stroke="#141414" stroke-width="3"/>
+              <path d="M0 245 Q160 225 320 240 T640 235 V360 H0Z" fill="#5c8f4f" stroke="#141414" stroke-width="3"/>
+              <path d="M300 238 L340 238 L560 360 L80 360Z" fill="#4a4a55" stroke="#141414" stroke-width="3"/>
+              <path d="M318 240 h4 l20 120 h-44z" fill="#f3e9d2" opacity=".8"/>
+              <g transform="translate(270 270)" stroke="#141414" stroke-width="4" stroke-linejoin="round">
+                <rect x="-6" y="26" width="26" height="40" rx="6" fill="#1b1b1f"/><rect x="80" y="26" width="26" height="40" rx="6" fill="#1b1b1f"/>
+                <path d="M14 66 H86 L78 24 H22Z" fill="#ee1f66"/><circle cx="50" cy="18" r="16" fill="#f3e9d2"/><rect x="0" y="0" width="100" height="12" rx="3" fill="#a3123f"/>
+              </g>
+            </svg>
+            <div class="game__start">
+              <button type="button" class="btn btn--primary" id="loadGame">Abrir el juego</button>
+              <p class="game__note">≈ 110 KB · sonido apagado por defecto</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- EXPERIENCIA -->
+    <section class="sec" id="experiencia" aria-labelledby="t-exp">
+      <div class="wrap">
+        <h2 class="sec__title" id="t-exp">Experiencia <em class="hl">profesional</em></h2>
+        <ol class="xp">
+          <li>
+            <p class="xp__when">2025 — 2026</p>
+            <div><h3>Desarrollador de aplicaciones web</h3>
+            <ul>
+              <li>8+ tiendas online puestas en producción con PHP, WordPress y PrestaShop.</li>
+              <li>Carga masiva de catálogos con Python: scraping, limpieza y transformación desde Excel y CSV.</li>
+              <li>Migraciones de hosting (Plesk a cPanel) conservando el posicionamiento.</li>
+              <li>Servidores, dominios, SSL y licencias WHMCS.</li>
+            </ul></div>
+          </li>
+          <li>
+            <p class="xp__when">2020 — 2025</p>
+            <div><h3>Responsable de informática</h3>
+            <ul>
+              <li>Infraestructura IT: redes, equipos y videovigilancia.</li>
+              <li>Soporte técnico de primer y segundo nivel.</li>
+            </ul></div>
+          </li>
+          <li>
+            <p class="xp__when">2016 — 2020</p>
+            <div><h3>Técnico de telefonía y hardware</h3>
+            <ul>
+              <li>Diagnóstico, reparación y puesta a punto de móviles, tablets y PCs.</li>
+              <li>Microsoldadura y sustitución de componentes.</li>
+            </ul></div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- CONTACTO -->
+    <section class="sec" id="contacto" aria-labelledby="t-contacto">
+      <div class="wrap contact">
+        <img class="contact__photo" src="assets/foto.jpg" alt="Antonio Vilarta Gil" width="640" height="640" loading="lazy">
+        <div>
+          <h2 class="sec__title" id="t-contacto">Contacto</h2>
+          <p class="contact__lead">¿Un proyecto, un puesto o algo que haya que desmontar? Escríbeme.</p>
+          <ul class="contact__links">
+            <li><a class="btn btn--primary" href="mailto:villycoder26@gmail.com">villycoder26@gmail.com</a></li>
+            <li><a class="btn btn--ghost" href="https://github.com/villyCoder" target="_blank" rel="noopener">GitHub ↗︎</a></li>
+            <li><a class="btn btn--ghost" href="https://www.linkedin.com/in/antonio-vilarta-gil" target="_blank" rel="noopener">LinkedIn ↗︎</a></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot__in"><span>Antonio Vilarta Gil · 2026</span><span>HTML, CSS y JavaScript, sin plantillas</span></div>
+  </footer>
+
+  <script src="js/aprendiendo.js" defer></script>
+  <script src="js/main.js" defer></script>
+</body>
+</html>
