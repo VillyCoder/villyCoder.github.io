@@ -1,224 +1,284 @@
-// Marcadores dibujados sobre la carrera: posición, vuelta, tacómetro, barras y avisos.
+// Marcador: velocímetro con nitro, posición, tiempos, minimapa, derrape, carteles y nombres de los rivales.
 import { CFG } from './config.js';
-import { standings, rpm } from './rules.js';
-import { INK, PAPER } from './sprites.js';
-import { clamp, formatTime, reducedMotion } from './util.js';
+import * as rules from './rules.js';
+import { clamp, formatTime, lerp } from './util.js';
 
-export const ITEM_NAMES = { rocket: 'COHETE', bug: 'BUG' };
+const FONT = '"Source Code Pro", monospace';
+const WHITE = '#f4f7ff';
+const DIM = 'rgba(244,247,255,.55)';
+const PANEL = 'rgba(6,7,14,.55)';
+const CYAN = '#19e3ff';
+const PINK = '#ff2d78';
+const AMBER = '#ffd23a';
+const SLANT = -0.16; // inclinación de números y paneles
 
-const PANEL = 'rgba(10,10,10,.82)';
-const LINE = '#353535';
-const MUTED = '#8d8d8d';
-const PINK = '#ee1f66';
-const GREEN = '#27f795';
-const YELLOW = '#ffd27a';
-const DRAFT_ON = '#9fd8ff';
-const DRAFT_OFF = '#5f7d91';
-const FULL_CIRCLE = Math.PI * 2;
-
-/** El negro del kart no se ve sobre los paneles oscuros: ahí se usa gris claro. */
-const readableColor = r => (r.color === '#2b2b2b' ? '#d9d9d9' : r.color);
-
-/** `g` es el estado del juego (ver game.js). */
-export function makeHud(canvas, g) {
+export function makeHud(canvas) {
   const ctx = canvas.getContext('2d');
-  const cssWidth = () => canvas.clientWidth || g.width;
+  let mapCache = null;
+  let shownPosition = 0;
+  let positionChangedAt = -9;
 
-  /** Píxeles de canvas por unidad de interfaz: mantiene el texto legible en cualquier tamaño. */
-  const hudScale = () => (g.width / cssWidth()) * clamp(cssWidth() / 640, 0.85, 1.5);
-
-  const setFont = (px, weight = 700) => (ctx.font = `${weight} ${px}px "Source Code Pro", monospace`);
-
-  function text(s, x, y, px, { color = PAPER, weight = 700 } = {}) {
-    setFont(px, weight);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = color;
-    ctx.fillText(s, x, y);
-  }
-  function outlinedText(s, x, y, px, color) {
-    setFont(px);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = px * 0.12;
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = INK;
-    ctx.strokeText(s, x, y);
-    ctx.fillStyle = color;
-    ctx.fillText(s, x, y);
-  }
-  function panel(x, y, w, h, u) {
-    ctx.fillStyle = PANEL;
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = LINE;
-    ctx.lineWidth = u;
-    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-  }
-  const caption = (s, x, y, u) => text(s, x, y, 10 * u, { color: MUTED, weight: 400 });
-
-  /** Barra de diez bloques con su título. */
-  function meter(x, y, label, value, color, u) {
-    panel(x, y, 150 * u, 36 * u, u);
-    caption(label, x + 8 * u, y + 4 * u, u);
-    for (let i = 0; i < 10; i++) {
-      ctx.fillStyle = value * 10 > i ? color : LINE;
-      ctx.fillRect(x + 8 * u + i * 13.4 * u, y + 19 * u, 10 * u, 10 * u);
+  function text(value, x, y, size, color = WHITE, { align = 'left', weight = 700, slant = SLANT, glow = null } = {}) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.transform(1, 0, slant, 1, 0, 0);
+    ctx.font = `${weight} ${size}px ${FONT}`;
+    ctx.textAlign = align;
+    ctx.textBaseline = 'alphabetic';
+    if (glow) {
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = size * 0.4;
+    } else {
+      ctx.shadowColor = 'rgba(0,0,0,.8)';
+      ctx.shadowBlur = size * 0.14;
     }
+    ctx.fillStyle = color;
+    ctx.fillText(value, 0, 0);
+    ctx.restore();
   }
-
-  /** Nombre del rival sobre su kart. */
-  function nameTag(r, x, y, kartWidth) {
-    const px = clamp(kartWidth * 0.06, 8, 10) * hudScale();
-    setFont(px);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    const w = ctx.measureText(r.name).width;
-    ctx.fillStyle = 'rgba(10,10,10,.8)';
-    ctx.fillRect(x - w / 2 - 5, y - px - 4, w + 10, px + 6);
-    ctx.fillStyle = readableColor(r);
-    ctx.fillRect(x - w / 2 - 5, y + 1, w + 10, 2);
-    ctx.fillStyle = PAPER;
-    ctx.fillText(r.name, x, y);
+  function panel(x, y, w, h) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.transform(1, 0, SLANT, 1, 0, 0);
+    ctx.fillStyle = PANEL;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
   }
-
-  /** Tacómetro con la marcha en el centro y la velocidad debajo. */
-  function tachometer(cx, cy, radius, u) {
-    const { player, time, setup } = g;
-    const topSpeed = CFG.maxSpeed * player.carStats.speed;
-    const revs = clamp(rpm(player.gear, player.speed / topSpeed, CFG), 0, 1.05);
-    const shown = Math.min(1, revs);
-    const start = Math.PI * 0.75;
-    const sweep = Math.PI * 1.5;
-    const needle = start + sweep * shown;
-    const redLight = setup.gearbox === 'manual' && revs >= 0.99 && Math.floor(time * 16) % 2;
-
-    const disc = (r, color) => {
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, FULL_CIRCLE);
-      ctx.fill();
-    };
-    const dialArc = (from, to, color) => {
-      ctx.strokeStyle = color;
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius * 0.8, from, to);
-      ctx.stroke();
-    };
-    const centered = (s, dy, size, color, weight) => {
-      setFont(radius * size, weight);
-      ctx.fillStyle = color;
-      ctx.fillText(s, cx, cy + radius * dy);
-    };
-
-    disc(radius, 'rgba(10,10,10,.85)');
-    ctx.strokeStyle = LINE;
-    ctx.lineWidth = u;
-    ctx.stroke();
-
-    ctx.lineWidth = radius * 0.13;
-    ctx.lineCap = 'butt';
-    dialArc(start, start + sweep, '#2a2a2a');
-    dialArc(start + sweep * 0.85, start + sweep, PINK);
-    dialArc(start, needle, revs > 0.85 ? YELLOW : PAPER);
-
-    ctx.strokeStyle = redLight ? PINK : PAPER;
-    ctx.lineWidth = Math.max(2, u * 2);
-    ctx.lineCap = 'round';
+  function arc(x, y, r, from, to, width, color) {
     ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + Math.cos(needle) * radius * 0.72, cy + Math.sin(needle) * radius * 0.72);
+    ctx.arc(x, y, r, from, to);
+    ctx.lineWidth = width;
+    ctx.strokeStyle = color;
     ctx.stroke();
-    disc(radius * 0.36, '#151515');
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const justShifted = time < player.shiftCutUntil + 0.15;
-    centered(String(player.gear), 0.02, 0.46, justShifted ? YELLOW : PAPER, 700);
-    centered(String(Math.round(player.speed * CFG.kmh)), 0.6, 0.22, PAPER, 700);
-    centered('km/h', 0.8, 0.13, MUTED, 400);
-    centered(setup.gearbox === 'auto' ? 'AUTO' : 'MAN', -0.55, 0.13, MUTED, 400);
   }
 
-  function positionList(order, x, y, u) {
-    panel(x, y, 150 * u, (order.length * 16 + 10) * u, u);
+  /** Velocímetro: vueltas por dentro, nitro por fuera. */
+  function drawGauge(player, x, y, r, now) {
+    const [start, end] = [Math.PI * 0.75, Math.PI * 2.1];
+    const at = t => lerp(start, end, t);
+    const topSpeed = CFG.maxSpeed * player.stats.speed;
+    const rpm = clamp(rules.rpm(player.gear, player.speed / topSpeed, CFG), 0, 1.05) / 1.1;
+    const isRedline = rpm > 0.84;
+    const shade = ctx.createRadialGradient(x, y, r * 0.2, x, y, r * 1.25);
+    shade.addColorStop(0, 'rgba(6,7,14,.72)');
+    shade.addColorStop(0.8, 'rgba(6,7,14,.5)');
+    shade.addColorStop(1, 'rgba(6,7,14,0)');
+    ctx.fillStyle = shade;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 1.25, 0, 7);
+    ctx.fill();
+    ctx.lineCap = 'butt';
+    arc(x, y, r * 0.84, at(0), at(0.8), r * 0.05, 'rgba(244,247,255,.22)');
+    arc(x, y, r * 0.84, at(0.8), at(1), r * 0.05, 'rgba(255,45,72,.75)');
+    for (let i = 0; i <= 9; i++) {
+      const a = at((i / 9) * 0.97);
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      ctx.beginPath();
+      ctx.moveTo(x + c * r * 0.78, y + s * r * 0.78);
+      ctx.lineTo(x + c * r * 0.89, y + s * r * 0.89);
+      ctx.lineWidth = r * 0.018;
+      ctx.strokeStyle = i > 7 ? '#ff4058' : WHITE;
+      ctx.stroke();
+      text(i, x + c * r * 0.66, y + s * r * 0.66 + r * 0.04, r * 0.11, i > 7 ? '#ff6b7c' : DIM, { align: 'center', slant: 0 });
+    }
+    ctx.save();
+    ctx.shadowColor = isRedline ? '#ff2a48' : CYAN;
+    ctx.shadowBlur = r * 0.12;
+    arc(x, y, r * 0.84, at(0), at(rpm), r * 0.05, isRedline ? '#ff2a48' : CYAN);
+    const needle = at(rpm);
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(needle) * r * 0.46, y + Math.sin(needle) * r * 0.46);
+    ctx.lineTo(x + Math.cos(needle) * r * 0.9, y + Math.sin(needle) * r * 0.9);
+    ctx.lineWidth = r * 0.03;
+    ctx.strokeStyle = WHITE;
+    ctx.stroke();
+    // nitro
+    arc(x, y, r * 1.02, at(0), at(1), r * 0.075, 'rgba(244,247,255,.14)');
+    const color = player.isBurning ? '#9fe9ff' : '#2f8dff';
+    ctx.shadowColor = color;
+    ctx.shadowBlur = r * (player.isBurning ? 0.3 : 0.1);
+    if (player.nitro > 0.005) arc(x, y, r * 1.02, at(0), at(player.nitro), r * 0.075, color);
+    ctx.restore();
+    text(Math.round(player.speed * CFG.kmh), x + r * 0.34, y + r * 0.18, r * 0.52, WHITE, { align: 'right', glow: player.isBurning ? '#2f8dff' : null });
+    text('km/h', x + r * 0.32, y + r * 0.38, r * 0.14, DIM, { align: 'right' });
+    text(player.gear, x + r * 0.62, y + r * 0.18, r * 0.36, isRedline ? '#ff4058' : AMBER, { align: 'center' });
+    text('NITRO', x + r * 0.5, y + r * 0.92, r * 0.13, player.isBurning && Math.floor(now * 12) % 2 ? WHITE : '#6fb4ff', { align: 'center' });
+  }
+
+  /** Trazado del minimapa, dibujado una vez por circuito y tamaño. */
+  function mapShape(track, size) {
+    if (mapCache?.track === track && mapCache.size === size) return mapCache;
+    const [xs, zs] = [track.samples.map(s => s.x), track.samples.map(s => s.z)];
+    const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+    const scale = size / Math.max(right - left, bottom - top);
+    const at = (x, z) => [(x - (left + right) / 2) * scale, (z - (top + bottom) / 2) * scale];
+    const path = new Path2D();
+    track.samples.forEach((s, i) => path[i ? 'lineTo' : 'moveTo'](...at(s.x, s.z)));
+    path.closePath();
+    return (mapCache = { track, size, at, path });
+  }
+  function drawMap({ track, racers }, ghost, cx, cy, size) {
+    const { at, path } = mapShape(track, size);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.lineJoin = 'round';
+    for (const [width, color] of [[0.075, 'rgba(6,7,14,.7)'], [0.04, 'rgba(244,247,255,.85)']]) {
+      ctx.lineWidth = size * width;
+      ctx.strokeStyle = color;
+      ctx.stroke(path);
+    }
+    const s = {};
+    const dots = [...racers, ...(ghost ? [{ ...ghost, color: CYAN }] : [])].sort((a, b) => Number(Boolean(a.player)) - Number(Boolean(b.player)));
+    for (const r of dots) {
+      track.sampleAt(r.z, s);
+      const [x, y] = at(s.x, s.z);
+      const isPlayer = r === racers.find(q => q.player);
+      ctx.beginPath();
+      ctx.arc(x, y, size * (isPlayer ? 0.05 : 0.036), 0, 7);
+      ctx.fillStyle = isPlayer ? PINK : r.led ?? r.color;
+      ctx.fill();
+      ctx.lineWidth = size * 0.012;
+      ctx.strokeStyle = isPlayer ? '#fff' : '#05060c';
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawStandings(order, player, u, x, y, trackLength) {
+    const mine = rules.progress(player, trackLength);
     order.forEach((r, i) => {
-      const rowY = y + (5 + i * 16) * u;
-      ctx.fillStyle = readableColor(r);
-      ctx.fillRect(x + 8 * u, rowY + 3 * u, 6 * u, 8 * u);
-      const style = r.player ? { color: PAPER, weight: 700 } : { color: MUTED, weight: 400 };
-      text(`${i + 1} ${r.name}`, x + 20 * u, rowY, 11 * u, style);
+      const top = y + i * 25 * u;
+      const isPlayer = r === player;
+      ctx.save();
+      ctx.translate(x, top);
+      ctx.transform(1, 0, SLANT, 1, 0, 0);
+      ctx.fillStyle = isPlayer ? 'rgba(255,45,120,.5)' : PANEL;
+      ctx.fillRect(0, -17 * u, 208 * u, 22 * u);
+      ctx.fillStyle = r.led ?? r.color;
+      ctx.fillRect(0, -17 * u, 4 * u, 22 * u);
+      ctx.restore();
+      text(`${i + 1}`, x + 13 * u, top, 14 * u, DIM);
+      text(r.name, x + 31 * u, top, 14 * u, WHITE);
+      if (!isPlayer) {
+        const gap = Math.round(rules.progress(r, trackLength) - mine);
+        text(r.finished ? 'META' : `${gap > 0 ? '+' : ''}${gap} m`, x + 200 * u, top, 12 * u, DIM, { align: 'right', weight: 400 });
+      }
     });
   }
 
-  /** En móvil solo cabe la barra de rebufo: turbo y objeto ya tienen botones grandes. */
-  function narrowDraftBar(x, y, w, u) {
-    const { player } = g;
-    ctx.fillStyle = PANEL;
-    ctx.fillRect(x, y, w, 8 * u);
-    ctx.fillStyle = player.draftTarget ? DRAFT_ON : DRAFT_OFF;
-    ctx.fillRect(x, y, w * player.draft, 8 * u);
-    text('REBUFO', x, y - 12 * u, 9 * u, { color: player.draftTarget ? DRAFT_ON : MUTED });
-  }
-  function wideMeters(x, bottom, u) {
-    const { player } = g;
-    meter(x, bottom - 36 * u, '[REBUFO]', player.draft, player.draftTarget ? DRAFT_ON : DRAFT_OFF, u);
-    meter(x, bottom - 78 * u, '[TURBO]', player.turbo, player.turbo >= 1 ? GREEN : PAPER, u);
-    panel(x + 158 * u, bottom - 36 * u, 92 * u, 36 * u, u);
-    caption('[OBJETO]', x + 166 * u, bottom - 32 * u, u);
-    const item = player.item ? ITEM_NAMES[player.item] : '—';
-    text(item, x + 166 * u, bottom - 18 * u, 14 * u, { color: player.item ? PINK : MUTED });
+  function drawNames({ racers, player, track }, project, u) {
+    const placed = []; // de cerca a lejos: si dos nombres se pisan, manda el más cercano
+    const ahead = racers.map(r => ({ r, gap: track.gap(r.z, player.z) })).filter(({ r, gap }) => r !== player && gap > 3 && gap < 90);
+    for (const { r, gap } of ahead.sort((a, b) => a.gap - b.gap)) {
+      const point = project(r);
+      if (!point) continue;
+      const [x, y] = [point.x * canvas.width, point.y * canvas.height];
+      if (placed.some(other => Math.abs(other - x) < 74 * u)) continue;
+      placed.push(x);
+      ctx.globalAlpha = clamp((90 - gap) / 30, 0, 1);
+      text(r.name, x, y - 8 * u, 13 * u, WHITE, { align: 'center' });
+      ctx.fillStyle = r.led;
+      ctx.beginPath();
+      ctx.moveTo(x - 5 * u, y - 3 * u);
+      ctx.lineTo(x + 5 * u, y - 3 * u);
+      ctx.lineTo(x, y + 4 * u);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      if (player.draftTarget === r) {
+        // corchete de rebufo: se cierra según se carga
+        const [w, h] = [lerp(90, 46, player.draft) * u, 16 * u];
+        ctx.strokeStyle = CYAN;
+        ctx.lineWidth = 2.5 * u;
+        for (const side of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(x + side * (w - 8 * u), y + 8 * u);
+          ctx.lineTo(x + side * w, y + 8 * u);
+          ctx.lineTo(x + side * w, y + 8 * u + h);
+          ctx.lineTo(x + side * (w - 8 * u), y + 8 * u + h);
+          ctx.stroke();
+        }
+        text('REBUFO', x, y + 21 * u, 12 * u, CYAN, { align: 'center', glow: CYAN });
+      }
+    }
   }
 
-  /** Cuenta atrás, META y avisos cortos («¡REBUFO!», «ÚLTIMA VUELTA»…). */
-  function announcements(narrow, u) {
-    const { width: W, height: H, mode, time, banner } = g;
+  function drawCenter({ player }, { mode, countdown, banner, now }, w, h, u) {
     if (mode === 'count') {
-      outlinedText(String(Math.ceil(g.countdown)), W / 2, H * 0.4, 120 * u, PAPER);
-      return;
+      const count = Math.ceil(countdown);
+      const t = 1 - (countdown - Math.floor(countdown));
+      ctx.globalAlpha = clamp(1.6 - t * 1.4, 0, 1);
+      text(count, w / 2, h * 0.46, lerp(230, 150, Math.min(1, t * 3)) * u, WHITE, { align: 'center', glow: PINK });
+      ctx.globalAlpha = 1;
+      // semáforo
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.arc(w / 2 + (i - 1) * 46 * u, h * 0.16, 15 * u, 0, 7);
+        ctx.fillStyle = i < 4 - count ? '#ff2a3c' : 'rgba(255,42,60,.16)';
+        ctx.shadowColor = '#ff2a3c';
+        ctx.shadowBlur = i < 4 - count ? 24 * u : 0;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+      text('Pulsa nitro justo antes del verde: salida perfecta', w / 2, h * 0.22 + 14 * u, 14 * u, DIM, { align: 'center', slant: 0 });
     }
-    if (mode === 'finish') outlinedText(g.player.finished ? 'META' : 'TIEMPO', W / 2, H * 0.36, 64 * u, PAPER);
-    if (time < banner.until) {
-      const age = time - banner.at;
-      const pop = reducedMotion ? 1 : Math.min(1, 0.6 + age * 4) * (age < 0.12 ? 1.1 : 1);
-      ctx.save();
-      ctx.translate(W / 2, H * 0.27);
-      ctx.scale(pop, pop);
-      outlinedText(banner.text, 0, 0, (narrow ? 30 : 40) * u, banner.color);
-      ctx.restore();
+    if (now < banner.until) {
+      const age = now - banner.at;
+      const pop = 1 + 0.5 * Math.max(0, 1 - age * 7);
+      ctx.globalAlpha = clamp((banner.until - now) * 4, 0, 1);
+      text(banner.text, w / 2, h * 0.3, 44 * u * pop, WHITE, { align: 'center', glow: banner.color });
+      ctx.globalAlpha = 1;
+    }
+    if (player.drifting && Math.abs(player.slip) > 0.2 && player.driftScore > 8) {
+      const angle = Math.round((Math.abs(player.slip) * 180) / Math.PI);
+      text(Math.round(player.driftScore * 10).toLocaleString('es-ES'), w / 2, h * 0.17, 46 * u, WHITE, { align: 'center', glow: AMBER });
+      text(`DERRAPE ${angle}°`, w / 2, h * 0.17 + 22 * u, 15 * u, AMBER, { align: 'center' });
     }
   }
 
-  function draw() {
-    const { width: W, height: H, racers, player, time } = g;
-    const u = hudScale();
-    const margin = 10 * u;
-    const narrow = cssWidth() < 600;
-    const order = standings(racers, g.trackLength);
-    const position = order.indexOf(player) + 1;
-    const lap = clamp(player.lap + 1, 1, CFG.laps);
+  function draw(state) {
+    const { sim, ghost, project, touch, now, reference } = state;
+    const { width: w, height: h } = canvas;
+    const { player, track, racers } = sim;
+    const isTall = h > w;
+    const u = clamp(isTall ? w / 520 : Math.min(w / 1280, h / 640), 0.45, 3);
+    ctx.clearRect(0, 0, w, h);
+    drawNames(sim, project, u);
+    drawCenter(sim, state, w, h, u);
 
-    panel(margin, margin, 104 * u, 56 * u, u);
-    caption('[POS]', margin + 8 * u, margin + 6 * u, u);
-    const positionColor = position === 1 ? GREEN : PAPER;
-    text(`${position}/${racers.length}`, margin + 8 * u, margin + 20 * u, 28 * u, { color: positionColor });
+    const pad = 22 * u;
+    const order = sim.standings();
+    const time = player.finishTime ?? sim.time;
+    if (racers.length > 1) {
+      const position = order.indexOf(player) + 1;
+      if (position !== shownPosition) {
+        shownPosition = position;
+        positionChangedAt = now;
+      }
+      const pop = 1 + 0.35 * Math.max(0, 1 - (now - positionChangedAt) * 4);
+      text(position, pad + 34 * u, pad + 52 * u, 66 * u * pop, WHITE, { align: 'center', glow: position === 1 ? AMBER : PINK });
+      text(`/${racers.length}`, pad + 60 * u, pad + 52 * u, 26 * u, DIM);
+      if (!isTall) drawStandings(order, player, u, pad, pad + 86 * u, track.length);
+    } else {
+      text('CONTRARRELOJ', pad, pad + 20 * u, 17 * u, AMBER);
+      if (reference) text(`${reference.label} ${formatTime(reference.time)}`, pad, pad + 42 * u, 14 * u, DIM);
+      if (ghost) {
+        const gap = Math.round(rules.progress(player, track.length) - rules.progress(ghost, track.length));
+        text(`${gap >= 0 ? '+' : ''}${gap} m`, pad, pad + 72 * u, 26 * u, gap >= 0 ? '#27f795' : '#ff5f6e');
+      }
+    }
+    const right = w - pad;
+    panel(right - 186 * u, pad - 4 * u, 190 * u, 58 * u);
+    text(formatTime(time), right - 8 * u, pad + 22 * u, 25 * u, WHITE, { align: 'right' });
+    text(`VUELTA ${clamp(player.lap + 1, 1, CFG.laps)}/${CFG.laps}`, right - 12 * u, pad + 44 * u, 15 * u, DIM, { align: 'right' });
 
-    const right = W - margin;
-    panel(right - 120 * u, margin, 120 * u, 56 * u, u);
-    caption(`[VUELTA ${lap}/${CFG.laps}]`, right - 112 * u, margin + 6 * u, u);
-    const timeColor = CFG.timeLimit - time < 10 ? PINK : PAPER;
-    text(formatTime(time), right - 112 * u, margin + 22 * u, 18 * u, { color: timeColor });
-
-    if (!narrow) positionList(order, margin, margin + 64 * u, u);
-
-    const radius = (narrow ? 44 : 52) * u;
-    const cx = margin + radius;
-    const cy = H - margin - radius;
-    tachometer(cx, cy, radius, u);
-    if (narrow) narrowDraftBar(margin, cy - radius - 14 * u, radius * 2, u);
-    else wideMeters(cx + radius + 10 * u, H - margin, u);
-
-    announcements(narrow, u);
+    // con pantalla táctil, los botones ocupan la esquina derecha
+    const r = (touch ? 74 : 118) * u;
+    if (touch) drawGauge(player, isTall ? w * 0.36 : w / 2, h - r * 1.1, r, now);
+    else drawGauge(player, w - r * 1.35, h - r * 1.18, r, now);
+    const size = (touch ? 92 : 150) * u;
+    if (touch) drawMap(sim, ghost, right - size * 0.6, pad + 76 * u + size * 0.5, size);
+    else drawMap(sim, ghost, pad + size * 0.6, h - pad - size * 0.55, size);
   }
 
-  return { draw, nameTag };
+  return { draw, clear: () => ctx.clearRect(0, 0, canvas.width, canvas.height) };
 }

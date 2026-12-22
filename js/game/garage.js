@@ -1,115 +1,86 @@
-// Garaje: formulario para elegir coche, colores, mapa y caja de cambios.
-import { CARS, BODY_COLORS, DETAIL_COLORS } from './config.js';
+// Garaje: el panel para elegir circuito, coche y estética. El coche se ve en vivo detrás, en la calle.
+import { CARS, LEDS, PAINTS, RIMS, VINYLS } from './config.js';
 import { MAPS, MAP_IDS } from './tracks.js';
-import { saveSetup, bestTime } from './storage.js';
+import { bestRun, saveSetup } from './storage.js';
+import { recordsOf } from './records.js';
+import { buildTrack } from './track.js';
 import { clamp, formatTime } from './util.js';
 
 const COLOR_NAMES = {
-  '#ee1f66': 'rosa',
-  '#f3e9d2': 'papel',
-  '#ffb347': 'naranja',
-  '#27c08a': 'verde',
-  '#4f7cf7': 'azul',
-  '#7b5cff': 'violeta',
-  '#2b2b2b': 'negro',
-  '#c4572a': 'óxido',
-  '#141414': 'tinta',
-  '#ffd27a': 'amarillo',
-  '#27f795': 'verde neón',
+  '#d8143c': 'rojo', '#f2f0ea': 'blanco', '#14161c': 'negro', '#1546d6': 'azul', '#f5b50a': 'amarillo',
+  '#5b2fd0': 'morado', '#0f9d7a': 'verde', '#ff6a13': 'naranja', '#ff5fa2': 'rosa', '#8a94a3': 'plata',
+  '#ff2d78': 'rosa neón', '#19e3ff': 'cian', '#7b3cff': 'violeta', '#27f795': 'verde neón', '#ff7a1a': 'naranja neón',
+  '#ff2a2a': 'rojo neón', '#f4f7ff': 'blanco frío', '#e8e9ee': 'plata', '#c9a45a': 'oro', '#1a1b20': 'negro', '#e8503a': 'coral',
 };
-const STATS = [
-  ['speed', 'Velocidad'],
-  ['accel', 'Aceleración'],
-  ['steer', 'Giro'],
-  ['grip', 'Agarre'],
-];
-// de 1 barra (0.8) a 10 barras (1.25)
-const statBars = v => clamp(Math.round((v - 0.75) / 0.05), 1, 10);
+const STATS = [['speed', 'Punta'], ['accel', 'Salida'], ['steer', 'Giro'], ['drift', 'Derrape']];
+const statFill = v => clamp((v - 0.85) / 0.36, 0.08, 1);
 
-function radio(name, value, content, className) {
-  return `<label class="gar__opt ${className}"><input type="radio" name="${name}" value="${value}">${content}</label>`;
-}
-function fieldset(legend, options) {
-  return `<fieldset><legend>${legend}</legend><div class="gar__row">${options.join('')}</div></fieldset>`;
-}
-function carOption({ id, name }) {
-  const thumbnail = `<canvas data-thumb="${id}" width="110" height="78" aria-hidden="true"></canvas>`;
-  return radio('car', id, `${thumbnail}<span>${name}</span>`, 'gar__opt--car');
-}
-const colorOption = field => color => {
-  const swatch = `<span class="gar__sw" style="background:${color}"></span>`;
-  return radio(field, color, `${swatch}<span class="sr">${COLOR_NAMES[color]}</span>`, 'gar__opt--sw');
-};
-function mapOption(id) {
-  const { name, desc, sky, light } = MAPS[id];
-  const strip = `<span class="gar__strip" style="background:linear-gradient(90deg,${sky.join(',')},${light.grass})"></span>`;
-  return radio(
-    'map',
-    id,
-    `${strip}<b>${name}</b><small>${desc}</small><small data-best-map="${id}"></small>`,
-    'gar__opt--map',
-  );
-}
+const radio = (name, value, content, className = '') =>
+  `<label class="gar__opt ${className}"><input type="radio" name="${name}" value="${value}">${content}</label>`;
+const fieldset = (legend, options, className = '') =>
+  `<fieldset class="${className}"><legend>${legend}</legend><div class="gar__row">${options.join('')}</div></fieldset>`;
+const swatches = (field, colors) =>
+  colors.map(color => radio(field, color, `<span class="gar__sw" style="--c:${color}"></span><span class="sr">${COLOR_NAMES[color]}</span>`, 'gar__opt--sw'));
+const words = (field, options) => options.map(([value, label]) => radio(field, value, `<span>${label}</span>`));
 
-export function garageHTML() {
-  return `
-    <p class="game__kicker">[ garaje ]</p>
-    <div class="gar">
-      <div class="gar__preview">
-        <canvas data-preview width="340" height="240" aria-hidden="true"></canvas>
-        <p class="gar__name" data-car-name></p>
-        <ul class="gar__stats" data-stats></ul>
-      </div>
-      <div class="gar__opts">
-        ${fieldset('Coche', CARS.map(carOption))}
-        ${fieldset('Color', BODY_COLORS.map(colorOption('color')))}
-        ${fieldset('Detalles', DETAIL_COLORS.map(colorOption('detail')))}
-        ${fieldset('Mapa', MAP_IDS.map(mapOption))}
-        ${fieldset('Cambio', [
-          radio('gearbox', 'auto', '<span>Automático</span>', 'gar__opt--txt'),
-          radio('gearbox', 'manual', '<span>Manual · E sube, Q baja</span>', 'gar__opt--txt'),
-        ])}
-      </div>
+/** Silueta del circuito en SVG. */
+function mapIcon(map) {
+  const points = buildTrack(map).samples.filter((_, i) => i % 6 === 0).map(s => [Math.round(s.x), Math.round(s.z)]);
+  const [xs, zs] = [0, 1].map(axis => points.map(p => p[axis]));
+  const [left, top] = [Math.min(...xs) - 25, Math.min(...zs) - 25];
+  const box = [left, top, Math.max(...xs) - left + 25, Math.max(...zs) - top + 25];
+  return `<svg viewBox="${box.join(' ')}" aria-hidden="true"><polygon points="${points.join(' ')}"/></svg>`;
+}
+const mapOption = id =>
+  radio('map', id, `${mapIcon(MAPS[id])}<b>${MAPS[id].name}</b><small>${MAPS[id].desc}</small><small data-best="${id}"></small>`, 'gar__opt--map');
+
+export const garageHTML = () => `
+  <div class="gar">
+    <p class="gar__kanji" data-kanji aria-hidden="true"></p>
+    <div class="gar__card">
+      <h3 class="gar__name" data-car-name></h3>
+      <p class="gar__desc" data-car-desc></p>
+      <ul class="gar__stats" data-stats></ul>
+    </div>
+    <div class="gar__panel">
+      ${fieldset('Modo', words('mode', [['carrera', 'Carrera contra las IAs'], ['crono', 'Contrarreloj y récords']]))}
+      ${fieldset('Circuito', MAP_IDS.map(mapOption), 'gar__maps')}
+      ${fieldset('Coche', words('car', CARS.map(c => [c.id, c.name])))}
+      ${fieldset('Pintura', swatches('color', PAINTS))}
+      ${fieldset('Vinilo', words('vinyl', VINYLS.map(v => [v, v])))}
+      ${fieldset('Neón', swatches('led', LEDS))}
+      ${fieldset('Llantas', swatches('rim', RIMS))}
+      ${fieldset('Rivales', words('level', [['facil', 'Tranquilos'], ['normal', 'Rápidos'], ['dificil', 'Sin piedad']]), 'gar__level')}
+      ${fieldset('Cambio', words('gearbox', [['auto', 'Automático'], ['manual', 'Manual (E sube, Q baja)']]))}
     </div>
     <div class="gar__actions">
       <button type="button" class="btn btn--ghost" data-act="title">Volver</button>
       <button type="button" class="btn btn--primary" data-act="race">Correr</button>
-    </div>`;
-}
+    </div>
+  </div>`;
 
-function statRow(label, value) {
-  const bars = statBars(value);
-  return `<li>
-    <span>${label}</span>
-    <span class="gar__bar" role="img" aria-label="${bars} de 10">${'■'.repeat(bars)}<i>${'■'.repeat(10 - bars)}</i></span>
-  </li>`;
-}
-
-/**
- * Conecta el formulario: modifica `setup`, lo guarda y avisa con onChange.
- * drawCar(canvas, carId) pinta un modelo. Devuelve la función que repinta el garaje.
- */
-export function bindGarage(el, setup, { onChange, drawCar }) {
+/** Conecta el formulario: cambia `setup`, lo guarda y avisa con onChange(campo). Devuelve cómo repintarlo. */
+export function bindGarage(el, setup, onChange) {
   const $ = selector => el.querySelector(selector);
-
   function paint() {
     for (const [name, value] of Object.entries(setup)) $(`input[name="${name}"][value="${value}"]`).checked = true;
     const car = CARS.find(c => c.id === setup.car);
     $('[data-car-name]').textContent = car.name;
-    $('[data-stats]').innerHTML = STATS.map(([key, label]) => statRow(label, car[key])).join('');
-    drawCar($('[data-preview]'), setup.car);
-    for (const canvas of el.querySelectorAll('[data-thumb]')) drawCar(canvas, canvas.dataset.thumb);
-    for (const label of el.querySelectorAll('[data-best-map]')) {
-      const best = bestTime(label.dataset.bestMap);
-      label.textContent = best ? `mejor: ${formatTime(best)}` : '';
+    $('[data-car-desc]').textContent = car.desc;
+    $('[data-kanji]').textContent = MAPS[setup.map].kanji;
+    $('[data-stats]').innerHTML = STATS.map(([key, label]) => `<li>${label}<span style="--v:${statFill(car[key]).toFixed(2)}"></span></li>`).join('');
+    $('.gar__level').hidden = setup.mode === 'crono';
+    for (const label of el.querySelectorAll('[data-best]')) {
+      const record = recordsOf(label.dataset.best)[0];
+      const mine = bestRun(label.dataset.best);
+      label.textContent = [record && `récord ${formatTime(record.time)}`, mine && `tú ${formatTime(mine.time)}`].filter(Boolean).join(' · ');
     }
   }
-
   el.addEventListener('change', e => {
     setup[e.target.name] = e.target.value;
     saveSetup(setup);
     paint();
-    onChange();
+    onChange(e.target.name);
   });
   paint();
   return paint;

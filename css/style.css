@@ -1,6 +1,6 @@
 /* Base: consola oscura (fondo, paneles, bordes finos, etiquetas entre corchetes).
    Acento rosa solo en el botón principal y la palabra destacada; verde solo en salida de terminal y estados.
-   El papel recortado y el anime viven solo en la zona de Rust y en el juego. */
+   El papel recortado y el anime viven solo en la zona de Rust; el neón, solo en el juego. */
 :root {
   --bg: #0a0a0a;
   --panel: #151515;
@@ -217,76 +217,82 @@ b { font-weight: 600; }
 @keyframes flip { 0%, 40% { opacity: 0; transform: scaleX(1); } 41% { opacity: 1; transform: scaleX(1); } 70% { opacity: 1; transform: scaleX(-1); } 71%, 100% { opacity: 0; transform: scaleX(-1); } }
 @keyframes ant { 50% { fill: #ffb347; } }
 
-/* Juego */
-.game { position: relative; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
-.game__poster, .game__poster svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.game__start { position: absolute; inset: 0; display: grid; place-content: end center; justify-items: center; gap: 10px; padding-bottom: 8%; background: linear-gradient(transparent 45%, rgba(10,10,10,.8)); }
-.game__note { font: 400 .75rem var(--mono); color: var(--paper); margin: 0; }
+/* Juego: su propia noche de neón, separada del resto de la página */
+.game { --neon: #ff2d78; --cyan: #19e3ff; --glass: rgba(6,7,14,.72);
+  position: relative; aspect-ratio: 16 / 9; background: #05060c; border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.game.is-full { position: fixed; inset: 0; z-index: 999; width: 100vw; height: 100dvh; aspect-ratio: auto; border: 0; border-radius: 0; }
+.game [hidden] { display: none; }
+.game__poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.game__start { position: absolute; inset: 0; display: grid; place-content: end center; justify-items: center; gap: 10px; padding-bottom: 6%; background: linear-gradient(transparent 45%, rgba(5,6,12,.88)); }
+.game__note { font: 400 .75rem var(--mono); color: var(--soft); margin: 0; }
 .game__canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
-.game__bar { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; z-index: 5; }
-.game__chip { font: 400 .75rem var(--mono); color: var(--paper); background: rgba(10,10,10,.82); border: 1px solid var(--line); border-radius: var(--r); padding: 6px 10px; min-height: 36px; cursor: pointer; white-space: nowrap; }
-.game__chip[aria-pressed="true"] { color: var(--green); }
-.game__pad { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 10px; z-index: 3; }
-.game__pad[hidden], .game__bar[hidden] { display: none; }
-.game__btn { width: 76px; height: 64px; border-radius: 10px; border: 3px solid var(--ink); font: 700 .75rem var(--mono); letter-spacing: .06em; color: var(--ink); background: var(--paper); box-shadow: 3px 4px 0 rgba(0,0,0,.45); cursor: pointer; touch-action: manipulation; }
-.game__btn--turbo { --fill: 0; background: linear-gradient(to top, #ffd27a calc(var(--fill) * 100%), var(--paper) calc(var(--fill) * 100%)); }
-.game__btn--turbo.is-ready { background: var(--green); }
-.game__btn--item { color: #b0124a; }
-.game__btn--item.is-empty { color: #7a7368; font-weight: 400; }
-.game__btn:active { transform: translate(2px, 3px); box-shadow: 1px 1px 0 rgba(0,0,0,.45); }
-.game__hint { position: absolute; left: 50%; top: 42%; transform: translateX(-50%); margin: 0; font: 700 .8125rem var(--mono); color: var(--paper); background: rgba(10,10,10,.8); padding: 6px 12px; border-radius: var(--r); pointer-events: none; z-index: 2; white-space: nowrap; }
-.game__screen { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 24px;
-  background: rgba(10,10,10,.74); overflow-y: auto; }
-.game__screen[hidden] { display: none; }
-.game__kicker { font: 400 .75rem var(--mono); color: var(--paper); margin: 0; }
-.game__title { font: 700 clamp(1.25rem, 3.4vw, 2.25rem)/1.15 var(--mono); text-transform: uppercase; letter-spacing: .12em; color: var(--paper);
-  text-shadow: 3px 3px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink); }
-.game__title span { color: var(--pink); }
-.game__text { max-width: 46ch; color: var(--soft); margin: 0; font-size: .9375rem; }
-.game__keys { font: 400 .75rem/1.9 var(--mono); color: #a8a8a8; }
-.game__keys kbd { color: var(--paper); border: 1px solid var(--line); border-radius: 3px; padding: 0 5px; margin-right: 2px; }
+.game__canvas--hud { pointer-events: none; z-index: 2; }
+.game__bar { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; z-index: 5; opacity: .45; transition: opacity .2s; }
+.game__bar:hover, .game__bar:focus-within { opacity: 1; }
+.game__chip { font: 400 .75rem var(--mono); color: var(--text); background: var(--glass); border: 1px solid rgba(255,255,255,.18); border-radius: var(--r); padding: 5px 10px; min-height: 32px; cursor: pointer; white-space: nowrap; }
+.game__chip[aria-pressed="true"], .game__toggle[aria-pressed="true"] { color: var(--green); border-color: var(--green); }
+.game__pad { position: absolute; right: 14px; bottom: 14px; display: grid; grid-template-columns: auto auto; gap: 10px; z-index: 3; }
+.game__btn { width: 78px; height: 78px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); font: 700 .75rem var(--mono); letter-spacing: .06em; color: var(--text); background: var(--glass); cursor: pointer; touch-action: none; }
+.game__btn--nitro { grid-column: 2; grid-row: 1; border-color: #2f8dff; box-shadow: 0 0 18px rgba(47,141,255,.6), inset 0 0 14px rgba(47,141,255,.4); }
+.game__btn[data-hold="handbrake"] { grid-column: 2; grid-row: 2; border-color: var(--neon); box-shadow: 0 0 18px rgba(255,45,120,.5), inset 0 0 14px rgba(255,45,120,.35); }
+.game__btn--brake { width: 62px; height: 62px; align-self: end; grid-row: 2; }
+.game__btn:active { background: rgba(255,255,255,.24); }
+.game__shift { position: absolute; left: 14px; bottom: 90px; display: flex; flex-direction: column; gap: 8px; z-index: 3; }
+.game__btn--gear { width: 54px; height: 54px; font-size: 1.25rem; }
+.game__hint, .game__loading { position: absolute; left: 50%; top: 44%; transform: translateX(-50%); margin: 0; font: 700 .8125rem var(--mono); color: var(--text); background: var(--glass); padding: 8px 14px; border-radius: var(--r); pointer-events: none; z-index: 6; white-space: nowrap; }
+
+.game__screen { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; text-align: center; padding: 24px; overflow-y: auto; touch-action: pan-y;
+  background: radial-gradient(ellipse at center, rgba(5,6,12,.55), rgba(5,6,12,.86)); }
+.game__screen--title { align-items: flex-start; text-align: left; padding-left: clamp(20px, 6%, 80px); background: linear-gradient(90deg, rgba(5,6,12,.9), rgba(5,6,12,.5) 45%, transparent 75%); }
+.game__kanji { font: 900 clamp(2.25rem, 7vw, 5rem)/1 "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif; margin: 0; color: #ffe3ee; text-shadow: 0 0 10px var(--neon), 0 0 34px var(--neon); letter-spacing: .06em; }
+.game__kicker { font: 400 .8125rem var(--mono); color: var(--cyan); margin: 0; }
+.game__title { font: 700 clamp(1.375rem, 3.6vw, 2.5rem)/1.1 var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--text); transform: skewX(-9deg); }
+.game__text { max-width: 44ch; color: var(--soft); margin: 0; font-size: .9375rem; }
+.game__keys { font: 400 .75rem/1.9 var(--mono); color: #b4b8c4; }
+.game__keys kbd { color: var(--text); border: 1px solid rgba(255,255,255,.28); border-radius: 3px; padding: 0 5px; margin-right: 2px; background: rgba(255,255,255,.06); }
 .game__keys-touch { display: none; }
-.game__best { font: 400 .75rem var(--mono); color: var(--green); margin: 0; min-height: 1em; }
-.game__table { width: min(100%, 380px); font: 400 .875rem var(--mono); text-align: left; border-top: 1px solid var(--line); }
-.game__table li { display: grid; grid-template-columns: 14px 1fr auto; gap: 10px; align-items: center; padding: 6px 4px; border-bottom: 1px solid #262626; color: var(--soft); }
-.game__table li.is-you { color: var(--text); font-weight: 700; background: rgba(238,31,102,.14); }
-.game__swatch { width: 10px; height: 10px; border-radius: 2px; border: 1px solid #555; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .game__toggles { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
-.game__toggle { font: 700 .8125rem var(--mono); color: var(--ink); background: var(--paper); border: 3px solid var(--ink); border-radius: 8px; padding: 8px 14px; min-height: 44px; box-shadow: 3px 4px 0 rgba(0,0,0,.45); cursor: pointer; }
-.game__toggle[aria-pressed="true"] { background: var(--green); }
-.game__shift { position: absolute; left: 12px; bottom: 196px; display: flex; flex-direction: column; gap: 8px; z-index: 3; }
-.game__shift[hidden] { display: none; }
-.game__btn--gear { width: 56px; height: 48px; font-size: 1.25rem; }
-/* Garaje */
-.game__screen--garage { justify-content: flex-start; gap: 10px; padding: 16px; background: rgba(10,10,10,.9); }
-.gar { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 16px; width: 100%; max-width: 980px; text-align: left; }
-.gar__preview { background: var(--paper); border: 3px solid var(--ink); border-radius: 10px; padding: 10px; color: var(--ink); align-self: start; box-shadow: 4px 5px 0 rgba(0,0,0,.5); }
-.gar__preview canvas { width: 100%; height: auto; display: block; }
-.gar__name { font: 700 1rem var(--mono); text-transform: uppercase; letter-spacing: .1em; margin: 4px 0 6px; }
-.gar__stats li { display: flex; justify-content: space-between; gap: 8px; font: 400 .75rem/1.8 var(--mono); }
-.gar__bar { letter-spacing: -1px; color: var(--rust); }
-.gar__bar i { font-style: normal; color: #cfc3a8; }
-.gar__opts { display: grid; gap: 8px; min-width: 0; }
+.game__toggle { font: 400 .8125rem var(--mono); color: var(--text); background: var(--glass); border: 1px solid rgba(255,255,255,.22); border-radius: var(--r); padding: 8px 14px; min-height: 40px; cursor: pointer; }
+.game__best { font: 400 .8125rem var(--mono); color: var(--green); margin: 0; }
+.game__best:empty { display: none; }
+.game__save { display: grid; justify-items: center; gap: 8px; margin: 0; }
+.game__save small { max-width: 52ch; color: var(--soft); font-size: .75rem; line-height: 1.5; }
+.game__table { width: min(100%, 420px); font: 400 .875rem var(--mono); text-align: left; background: var(--glass); }
+.game__table li { display: grid; grid-template-columns: 4px 1fr auto; gap: 12px; align-items: center; padding: 6px 12px 6px 0; border-bottom: 1px solid rgba(255,255,255,.09); color: var(--soft); }
+.game__table li.is-you { color: var(--text); font-weight: 700; background: rgba(255,45,120,.28); }
+.game__swatch { width: 4px; height: 100%; min-height: 20px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Garaje: el coche se ve en vivo a la izquierda y el panel va a la derecha */
+.game__screen--garage { padding: 0; background: linear-gradient(90deg, transparent 40%, rgba(5,6,12,.75) 62%); }
+.gar { position: relative; width: 100%; height: 100%; display: grid; grid-template: "card panel" 1fr "card actions" auto / 1fr minmax(320px, 43%); text-align: left; }
+.gar__kanji { position: absolute; left: 22px; top: 16px; margin: 0; font: 900 clamp(1.5rem, 4vw, 3rem)/1 "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif; color: #e0fbff; text-shadow: 0 0 8px var(--cyan), 0 0 26px var(--cyan); }
+.gar__card { grid-area: card; align-self: end; padding: 0 0 18px 22px; }
+.gar__name { font: 700 clamp(1.25rem, 3vw, 2rem)/1.1 var(--mono); text-transform: uppercase; transform: skewX(-9deg); transform-origin: left; }
+.gar__desc { margin: 4px 0 10px; color: var(--soft); font-size: .875rem; }
+.gar__stats { display: grid; gap: 5px; width: 230px; }
+.gar__stats li { display: grid; grid-template-columns: 72px 1fr; align-items: center; font: 400 .75rem var(--mono); color: var(--soft); }
+.gar__stats span { height: 7px; background: linear-gradient(90deg, var(--cyan) calc(var(--v) * 100%), rgba(255,255,255,.16) 0); transform: skewX(-20deg); }
+.gar__panel { grid-area: panel; overflow-y: auto; min-height: 0; padding: 16px 18px 10px; display: grid; gap: 11px; align-content: start; scrollbar-width: thin; scrollbar-color: #555 transparent; }
 .gar fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-.gar legend { font: 400 .75rem var(--mono); color: var(--muted); margin-bottom: 4px; padding: 0; }
+.gar legend { font: 400 .75rem var(--mono); color: var(--cyan); margin-bottom: 5px; padding: 0; }
 .gar__row { display: flex; flex-wrap: wrap; gap: 6px; }
-.gar__opt { position: relative; cursor: pointer; }
+.gar__opt { position: relative; cursor: pointer; padding: 6px 11px; min-height: 34px; display: grid; align-items: center; background: var(--glass); border: 1px solid rgba(255,255,255,.18); border-radius: var(--r); font: 400 .75rem var(--mono); color: var(--soft); }
 .gar__opt input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .gar__opt > :not(input) { pointer-events: none; }
-.gar__opt--car { display: grid; justify-items: center; width: 92px; padding: 4px; background: #1d1d1d; border: 2px solid var(--line); border-radius: 8px; font: 400 .75rem var(--mono); color: var(--soft); }
-.gar__opt--car canvas { width: 80px; height: auto; }
-.gar__opt--sw { width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; }
-.gar__sw { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--ink); }
-.gar__opt--map { display: grid; gap: 2px; flex: 1 1 150px; padding: 6px 8px; background: #1d1d1d; border: 2px solid var(--line); border-radius: 8px; font: 400 .75rem var(--mono); color: var(--soft); }
+.gar__opt:has(input:checked) { border-color: var(--neon); color: var(--text); background: rgba(255,45,120,.26); box-shadow: 0 0 14px rgba(255,45,120,.35); }
+.gar__opt:has(input:focus-visible) { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.gar__opt--sw { width: 34px; padding: 4px; }
+.gar__opt--sw:has(input:checked) { border-color: var(--text); background: rgba(255,255,255,.2); box-shadow: none; }
+.gar__sw { width: 100%; height: 100%; border-radius: 2px; background: var(--c); }
+.gar__maps .gar__row { display: grid; grid-template-columns: 1fr 1fr; }
+.gar__opt--map { grid-template-columns: 58px 1fr; column-gap: 10px; align-content: center; padding: 8px 10px; }
+.gar__opt--map svg { grid-row: span 3; width: 58px; height: 50px; }
+.gar__opt--map polygon { fill: none; stroke: var(--cyan); stroke-width: 16; stroke-linejoin: round; }
 .gar__opt--map b { color: var(--text); font-weight: 700; }
-.gar__opt--map small { color: var(--muted); font-size: .6875rem; line-height: 1.35; }
-.gar__strip { height: 10px; border-radius: 3px; border: 1px solid var(--ink); }
-.gar__opt--txt { padding: 8px 12px; min-height: 40px; display: grid; align-items: center; background: #1d1d1d; border: 2px solid var(--line); border-radius: 8px; font: 400 .75rem var(--mono); color: var(--soft); }
-.gar__opt:has(input:checked) { border-color: var(--paper); color: var(--text); background: #2a2a2a; }
-.gar__opt--sw:has(input:checked) { border-color: var(--paper); box-shadow: 0 0 0 2px var(--paper); }
-.gar__opt:has(input:focus-visible) { outline: 2px solid var(--pink); outline-offset: 2px; }
-.gar__actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; position: sticky; bottom: -16px; z-index: 1; padding: 10px 0; margin-bottom: -16px; align-self: stretch; flex-shrink: 0; background: #0a0a0a; }
+.gar__opt--map small { font-size: .6875rem; line-height: 1.35; color: #b4b8c4; }
+.gar__opt--map [data-best] { color: var(--green); }
+.gar__actions { grid-area: actions; display: flex; gap: 10px; justify-content: flex-end; padding: 10px 18px 14px; }
 
 /* Experiencia */
 .xp { border-top: 1px solid var(--line); margin-top: 32px; }
@@ -325,17 +331,13 @@ b { font-weight: 600; }
   .facts { gap: 12px 28px; }
   .facts dd { font-size: 1.875rem; }
   .term__out { height: 200px; }
-  .game { aspect-ratio: 3 / 4; }
-  .game.is-racing .game__bar { top: 70px; }
-  .gar { grid-template-columns: 1fr; }
-  .gar__preview { display: grid; grid-template-columns: 120px 1fr; gap: 0 10px; align-items: center; padding: 6px; }
-  .gar__preview canvas { grid-row: span 2; }
-  .gar__name { margin: 0; }
-  .gar__stats li { line-height: 1.5; font-size: .6875rem; }
-  .gar__opt--car { width: calc(25% - 5px); }
-  .gar__opt--car canvas { width: 100%; }
-  .gar__opt--sw { width: 34px; height: 34px; }
-  .game__shift { bottom: 150px; }
+  .game { aspect-ratio: 3 / 5; }
+  .game__screen--title { padding: 20px; background: linear-gradient(transparent, rgba(5,6,12,.88) 45%); justify-content: flex-end; }
+  .game__screen--garage { background: linear-gradient(transparent 30%, rgba(5,6,12,.86) 44%); }
+  .gar { grid-template: "card" 38% "panel" 1fr "actions" auto / 1fr; }
+  .gar__card { padding: 0 0 6px 16px; }
+  .gar__stats, .gar__desc { display: none; }
+  .gar__maps .gar__row { grid-template-columns: 1fr; }
   .stack__g ul { grid-template-columns: 1fr 1fr; column-gap: 16px; }
   .game__keys li:not(.game__keys-touch) { display: none; }
   .game__keys-touch { display: list-item; }

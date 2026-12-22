@@ -33,28 +33,6 @@ export function advance(r, dz, trackLength, laps, time) {
   return r;
 }
 
-/** Objeto de la caja: el que va primero recibe más bugs, el último más cohetes. */
-export function rollItem(rank, total, rng = Math.random) {
-  const pRocket = total <= 1 ? 0.5 : 0.25 + 0.5 * (rank / (total - 1));
-  return rng() < pRocket ? 'rocket' : 'bug';
-}
-
-/** Golpe de cohete o bug: trompo y pérdida de velocidad. Ignora si ya está girando. */
-export function applyHit(r, now, cfg) {
-  if (r.finished || now < r.spinUntil) return false;
-  r.spinUntil = now + cfg.spinSeconds;
-  r.speed *= cfg.hitSpeedFactor;
-  r.boostUntil = 0;
-  return true;
-}
-
-/** El kart que va justo delante en la clasificación (objetivo del cohete). */
-export function racerAhead(racers, r, trackLength) {
-  const order = standings(racers, trackLength).filter(x => !x.finished);
-  const i = order.indexOf(r);
-  return i > 0 ? order[i - 1] : null;
-}
-
 /** Fin de carrera: el jugador ha llegado o se ha acabado el tiempo. */
 export const isRaceOver = (player, time, cfg) => player.finished || time >= cfg.timeLimit;
 
@@ -78,25 +56,35 @@ export function closeRace(racers, time, trackLength, laps, cfg) {
   return standings(racers, trackLength);
 }
 
-export function makeRacer(def, i, cfg) {
+export function makeRacer(def, i) {
   return {
     ...def,
-    z: 0,
+    gridIndex: i,
+    z: 0, // metros desde la línea de meta
     lap: 0,
-    x: 0,
+    x: 0, // metros desde el centro, positivo a la derecha
+    yaw: 0, // hacia dónde se mueve respecto a la pista
+    slip: 0, // lo que el morro se aparta de hacia dónde se mueve
+    slipSpeed: 0,
+    steer: 0,
     speed: 0,
-    item: null,
-    turbo: 0,
-    spinUntil: 0,
+    y: 0,
+    vy: 0,
+    air: 0,
+    airTime: 0,
+    drifting: false,
+    driftScore: 0,
+    nitro: 0,
+    isBurning: false,
     boostUntil: 0,
+    gear: 1,
+    shiftCutUntil: 0,
+    draft: 0,
+    draftTarget: null,
+    scrape: 0,
     finished: false,
     finishTime: null,
     estimated: false,
-    skill: 1,
-    lane: 0,
-    gridIndex: i,
-    gear: 1,
-    draft: 0,
   };
 }
 
@@ -164,11 +152,9 @@ export function updateDraft(r, inCone, dt, now, cfg) {
   return false;
 }
 
-/* ---------- Peligros ---------- */
+/* ---------- Dirección ---------- */
 
-/** Efecto del peligro del mapa si el kart lo pisa; si no, null. */
-export function hazardAt(seg, x, cfg) {
-  const h = seg.hazard;
-  if (!h || Math.abs(x - h.x) > h.w) return null;
-  return cfg.hazards[h.kind];
+/** Giro máximo con agarre (rad/s) a esa velocidad: parado no gira y a tope lo limitan los neumáticos. */
+export function turnRate(speed, cfg) {
+  return Math.min(1, speed / 7) * Math.min(cfg.turnMax, cfg.lateralGrip / Math.max(speed, 1));
 }

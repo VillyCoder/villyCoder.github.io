@@ -1,49 +1,47 @@
-// Lo que el juego recuerda en localStorage: el garaje y el mejor tiempo de cada mapa.
-// Si el navegador bloquea el almacenamiento, se juega igual pero no se guarda nada.
-import { CARS, BODY_COLORS, DETAIL_COLORS } from './config.js';
+// Lo que el juego recuerda en este navegador: el garaje y la mejor contrarreloj de cada circuito.
+// Si el almacenamiento está bloqueado, se juega igual pero no se guarda nada.
+import { CFG, CARS, LEDS, PAINTS, RIMS, VINYLS } from './config.js';
 import { MAP_IDS } from './tracks.js';
 
-const SETUP_KEY = 'dc-garage';
-const bestKey = mapId => `dc-best-${mapId}`;
+const SETUP_KEY = 'dc-garaje-noche';
+const bestKey = mapId => `dc-noche-${mapId}`;
 
 function read(key) {
   try {
-    return localStorage.getItem(key);
+    return JSON.parse(localStorage.getItem(key));
   } catch {
     return null;
   }
 }
 function write(key, value) {
   try {
-    localStorage.setItem(key, value);
+    localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // almacenamiento bloqueado o lleno
   }
 }
 
-/** Descarta valores guardados que ya no existan en el juego. */
-function sanitize(s) {
+/** Ajustes guardados; lo que ya no exista en el juego vuelve a su valor de fábrica. */
+export function loadSetup() {
+  const saved = read(SETUP_KEY) ?? {};
+  const pick = (key, options, fallback = options[0]) => (options.includes(saved[key]) ? saved[key] : fallback);
   return {
-    car: CARS.some(c => c.id === s.car) ? s.car : 'formula',
-    color: BODY_COLORS.includes(s.color) ? s.color : BODY_COLORS[0],
-    detail: DETAIL_COLORS.includes(s.detail) ? s.detail : DETAIL_COLORS[0],
-    map: MAP_IDS.includes(s.map) ? s.map : MAP_IDS[0],
-    gearbox: s.gearbox === 'manual' ? 'manual' : 'auto',
+    mode: pick('mode', ['carrera', 'crono']),
+    map: pick('map', MAP_IDS),
+    car: pick('car', CARS.map(c => c.id)),
+    color: pick('color', PAINTS),
+    vinyl: pick('vinyl', VINYLS, 'rayo'),
+    led: pick('led', LEDS),
+    rim: pick('rim', RIMS, RIMS[1]),
+    level: pick('level', Object.keys(CFG.levels), 'normal'),
+    gearbox: pick('gearbox', ['auto', 'manual']),
   };
 }
+export const saveSetup = setup => write(SETUP_KEY, setup);
 
-export function loadSetup() {
-  try {
-    return sanitize(JSON.parse(read(SETUP_KEY)) || {});
-  } catch {
-    return sanitize({});
-  }
-}
-export const saveSetup = setup => write(SETUP_KEY, JSON.stringify(setup));
-
-/** Mejor tiempo del mapa en segundos, o null si aún no hay. */
-export const bestTime = mapId => Number(read(bestKey(mapId))) || null;
-export function saveBestTime(mapId, seconds) {
-  const best = bestTime(mapId);
-  if (!best || seconds < best) write(bestKey(mapId), seconds.toFixed(2));
+/** Mejor contrarreloj del circuito: { time, car, gearbox, isPerfect, replay } o null. */
+export const bestRun = mapId => read(bestKey(mapId));
+export function saveBestRun(mapId, run) {
+  const best = bestRun(mapId);
+  if (!best || run.time < best.time) write(bestKey(mapId), run);
 }
