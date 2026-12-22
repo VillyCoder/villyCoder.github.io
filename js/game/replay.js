@@ -7,8 +7,19 @@ import { createSim } from './sim.js';
 import { clamp } from './util.js';
 
 const STEER_STEPS = 4; // posiciones del volante a cada lado
-const MAX_FRAMES = Math.round(CFG.timeLimit / CFG.step);
-export const MAX_REPLAY_LENGTH = 6000; // letras; cabe en la dirección de una página
+// Un fotograma de margen: al sumar pasos, el reloj puede quedarse a un pelo del límite.
+const MAX_FRAMES = Math.round(CFG.timeLimit / CFG.step) + 1;
+export const MAX_REPLAY_LENGTH = MAX_FRAMES * 2; // letras; con un mando distinto en cada fotograma, ninguna carrera lo supera
+
+// Cada pareja de letras es un número de 0 a 4095: por debajo de EXTEND, un mando y cuántos fotogramas
+// dura (de 1 a RUN); de ahí en adelante, cuántas veces RUN se alarga el mando anterior.
+// Todas las letras pueden ir en una dirección web sin escaparse.
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const CODES = (STEER_STEPS * 2 + 1) * 24;
+const RUN = 18;
+const EXTEND = CODES * RUN;
+const MAX_EXTENSION = 4096 - EXTEND;
+const toPair = n => LETTERS[n >> 6] + LETTERS[n & 63];
 
 /** Redondea el volante a las posiciones que se guardan. La carrera se corre ya con ese valor. */
 export const quantizeSteer = steer => Math.round(clamp(steer, -1, 1) * STEER_STEPS) / STEER_STEPS;
@@ -32,21 +43,27 @@ export function makeRecorder() {
       if (last?.[0] === code) last[1]++;
       else runs.push([code, 1]);
     },
-    // dos cifras para el código y el resto para cuántas veces: «3c1f-…»
-    encode: () => runs.map(([code, count]) => code.toString(36).padStart(2, '0') + count.toString(36)).join('-'),
+    encode: () => runs.map(([code, count]) => {
+      let text = toPair(code * RUN + ((count - 1) % RUN));
+      for (let left = Math.floor((count - 1) / RUN); left > 0; left -= MAX_EXTENSION) {
+        text += toPair(EXTEND + Math.min(left, MAX_EXTENSION) - 1);
+      }
+      return text;
+    }).join(''),
   };
 }
 
 /** Lista de mandos por fotograma, o null si el texto no es una repetición válida. */
 export function decodeReplay(text) {
-  if (typeof text !== 'string' || text.length > MAX_REPLAY_LENGTH || !/^[0-9a-z]{3,6}(-[0-9a-z]{3,6})*$/.test(text)) return null;
+  if (typeof text !== 'string' || text.length > MAX_REPLAY_LENGTH || !/^([\w-]{2})+$/.test(text)) return null;
   const inputs = [];
-  for (const run of text.split('-')) {
-    const code = parseInt(run.slice(0, 2), 36);
-    const count = parseInt(run.slice(2), 36);
-    if (code >= (STEER_STEPS * 2 + 1) * 24 || (code >> 3) % 3 > 2 || inputs.length + count > MAX_FRAMES) return null;
-    const input = unpackInput(code);
-    for (let i = 0; i < count; i++) inputs.push(input);
+  let input = null;
+  for (let i = 0; i < text.length; i += 2) {
+    const n = LETTERS.indexOf(text[i]) * 64 + LETTERS.indexOf(text[i + 1]);
+    if (n < EXTEND) input = unpackInput(Math.floor(n / RUN));
+    const count = n < EXTEND ? (n % RUN) + 1 : (n - EXTEND + 1) * RUN;
+    if (!input || inputs.length + count > MAX_FRAMES) return null;
+    for (let k = 0; k < count; k++) inputs.push(input);
   }
   return inputs;
 }
@@ -73,7 +90,7 @@ export function playReplay(track, { car, gearbox, isPerfect }, inputs) {
  * Es lo que ejecuta GitHub antes de apuntar un récord.
  */
 export function verifyRecord({ map, car, gearbox, isPerfect, replay }) {
-  if (!Object.hasOwn(MAPS, map) || !CARS.some(c => c.id === car) || !['auto', 'manual'].includes(gearbox)) return null;
+  if (typeof map !== 'string' || !Object.hasOwn(MAPS, map) || !CARS.some(c => c.id === car) || !['auto', 'manual'].includes(gearbox)) return null;
   const inputs = decodeReplay(replay);
   if (!inputs) return null;
   const run = playReplay(buildTrack(MAPS[map]), { car, gearbox, isPerfect: isPerfect === true }, inputs);

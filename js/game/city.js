@@ -1,417 +1,440 @@
-// Construye el mundo de un circuito a partir de su trazado: asfalto, vallas y lo que rodea a cada zona
-// (calles de neón, autopista elevada, túnel, puente, bosque, santuario y muelles) con sus luces fijas.
-import { makeMesh, place, transform } from './mesh.js';
-import { clamp, lerp, seededRandom, shade, smoothstep, toRgb } from './util.js';
+// Construye el mundo de un circuito a partir de su trazado. Lo que sigue la carretera (asfalto, aceras, túnel,
+// tableros) se hace aquí en una malla; edificios y objetos son copias de las piezas modeladas en Blender.
+import { place } from './mesh.js';
+import { COLD, M, SODIUM, WARM, WHITE, at, linear, makeStage, shifted } from './stage.js';
+import { clamp, lerp, seededRandom, smoothstep } from './util.js';
 
-/** Materiales que entiende el sombreador del mundo (ver shaders.js). */
-const M = { matte: 0, facade: 1, sign: 2, neon: 3, metal: 4, leaves: 5, earth: 6, water: 7, tile: 8 };
+const BAY = 3.6; // m: ancho de un módulo de fachada
+const FLOOR = 3.3;
+const GROUND_FLOOR = 4.2;
 
-const WARM = [1, 0.66, 0.34];
-const SODIUM = [1, 0.46, 0.13];
-const COLD = [0.68, 0.86, 1];
-const LIGHT_CELL = 24; // m: rejilla para buscar rápido las luces cercanas
-const WALLS = ['#3c3a48', '#4a4248', '#33404a', '#504a42', '#2f3440', '#46505a', '#5a4c4c'];
+/** Cómo se compone un edificio de cada estilo: qué módulos usa y de qué color es la pared. */
+const STYLES = {
+  tokio: {
+    shops: 5, floors: 5, tops: 2, height: [3, 9],
+    tints: ['#d8d2c6', '#b9b4ac', '#e6e0d2', '#a8b0b4', '#c9b8a0', '#9b9690', '#d6c9bd'], lit: [0.25, 0.6],
+  },
+  londres: {
+    shops: 5, floors: 5, tops: 3, height: [3, 5],
+    tints: ['#ffffff', '#e8dcc6', '#f2e6d2', '#d9c8b0', '#efe9df', '#c9b49a'], lit: [0.18, 0.45],
+  },
+  moderno: { shops: 2, floors: 3, tops: 1, height: [7, 17], tints: ['#ffffff', '#c8d0d6', '#aeb6bd', '#d8d4cc'], lit: [0.3, 0.7] },
+};
 
-export function buildCity(track, regions) {
+/** Devuelve las mallas, las copias por casillas, las luces y los halos del circuito. `kit`: ver stage.js. */
+export function buildCity(track, kit) {
   const { map, samples, length, step, halfWidth } = track;
   const random = seededRandom(97);
   const between = (min, max) => min + random() * (max - min);
   const pick = list => list[Math.floor(random() * list.length)];
-  const world = makeMesh();
-  const asphalt = makeMesh();
-  const lights = []; // { p, color, range }
-  const halos = []; // puntos de luz con resplandor propio: { p, color, size }
-  const hasFlatGround = map.ground !== undefined;
+  const { ground, asphalt, halos, light, put, panel, finish } = makeStage(kit, random);
+  const edge = halfWidth + 0.55; // donde está el bordillo y chocan los coches
 
   /* ---------- Colocar cosas ---------- */
   const across = (s, x, lift = 0) => [s.x + s.rx * x, s.y - x * s.bank + lift, s.z + s.rz * x];
-  const at = (m, x, y, z) => transform(m, [x, y, z]);
   /** Matriz al lado de la pista: +x local sigue la marcha y +z apunta a la derecha. */
-  function beside(z, x, lift = 0, options = {}) {
+  function beside(z, x, lift = 0, heading = 0) {
     const s = track.sampleAt(z, {});
-    const [px, py, pz] = across(s, x, lift);
-    return place(px, py, pz, { ...options, heading: s.heading + (options.heading ?? 0) });
+    return place(...across(s, x, lift), { heading: s.heading + heading });
   }
-  function light(p, color, power, range, halo = 0) {
-    lights.push({ p, color: color.map(v => v * power), range });
-    if (halo) halos.push({ p, color, size: halo });
-  }
-  const neonColor = hex => toRgb(hex).map(v => (v / 255) ** 2);
+  /** Lo mismo, pero con el frente (+x) mirando a la calzada. */
+  const facing = (z, side, away, lift = 0, turn = 0) => beside(z, side * away, lift, (-side * Math.PI) / 2 + turn);
   const distanceToTrack = (x, z) => {
     let best = Infinity;
     for (let i = 0; i < samples.length; i += 2) best = Math.min(best, (samples[i].x - x) ** 2 + (samples[i].z - z) ** 2);
     return Math.sqrt(best);
   };
-
-  /** Panel del atlas de w × h que mira hacia -x local (a quien llega); con `both`, por las dos caras. */
-  function panel(m, w, h, region, { both = false, id = Math.floor(random() * 255), glow = 110 } = {}) {
-    const [u0, v0, u1, v1] = regions[region];
-    const p = (y, z, x = 0) => at(m, x, y, z);
-    const color = [id, glow, 0]; // el rojo elige cuáles parpadean y el verde es el brillo
-    world.quad(p(0, -w / 2), p(0, w / 2), p(h, w / 2), p(h, -w / 2), color, M.sign, [[u0, v1], [u1, v1], [u1, v0], [u0, v0]]);
-    if (both) world.quad(p(0, w / 2, 0.24), p(0, -w / 2, 0.24), p(h, -w / 2, 0.24), p(h, w / 2, 0.24), color, M.sign, [[u0, v1], [u1, v1], [u1, v0], [u0, v0]]);
+  function boundsOf(margin) {
+    const [xs, zs] = [samples.map(s => s.x), samples.map(s => s.z)];
+    return [Math.min(...xs) - margin, Math.min(...zs) - margin, Math.max(...xs) + margin, Math.max(...zs) + margin];
   }
+  /** Recorre la vuelta cada `gap` metros en las zonas dadas. */
+  function along(gap, zones, visit, start = 0) {
+    for (let z = start, i = 0; z < length - gap * 0.4; z += gap, i++) if (zones.includes(track.zoneAt(z))) visit(z, i);
+  }
+  const both = visit => [-1, 1].forEach(visit);
 
-  /* ---------- Asfalto, aceras y vallas ---------- */
-  const zoneOf = i => track.zoneAt(i * step);
-  const ROAD_COLUMNS = 10;
-
+  /* ---------- Calzada, aceras y muros ---------- */
+  const ROAD_COLUMNS = 8;
+  const TOWN = ['street', 'arcade', 'market', 'whitehall', 'embankment', 'southbank'];
   /** Banda a lo largo de un tramo entre dos puntos [x, altura]. */
-  function strip(s, t, left, right, color, material, i = 0) {
+  function strip(s, t, i, left, right, color, material) {
     const w = Math.hypot(right[0] - left[0], right[1] - left[1]);
     const [z0, z1] = [i * step, (i + 1) * step];
-    world.quad(across(s, ...left), across(s, ...right), across(t, ...right), across(t, ...left), color, material, [[z0, 0], [z0, w], [z1, w], [z1, 0]]);
+    ground.quad(across(s, ...left), across(s, ...right), across(t, ...right), across(t, ...left), color, material, [[z0, 0], [z0, w], [z1, w], [z1, 0]]);
   }
-  /** La misma banda en los dos lados de la pista; `from` es el borde interior. */
-  function bothSides(s, t, from, to, color, material, i) {
-    strip(s, t, from, to, color, material, i);
-    strip(s, t, [-to[0], to[1]], [-from[0], from[1]], color, material, i);
+  /** La misma banda en los dos lados; los puntos van del borde interior al exterior. */
+  function sides(s, t, i, points, color, material) {
+    for (let k = 1; k < points.length; k++) {
+      const [from, to] = [points[k - 1], points[k]];
+      strip(s, t, i, from, to, color, material);
+      strip(s, t, i, [-to[0], to[1]], [-from[0], from[1]], color, material);
+    }
   }
+  const PROFILES = {
+    town(s, t, i) {
+      sides(s, t, i, [[edge, -0.05], [edge + 0.02, 0.13], [edge + 0.28, 0.15]], '#d9d6cf', M.stone);
+      sides(s, t, i, [[edge + 0.28, 0.15], [edge + 9, 0.19]], '#ffffff', M.pavement);
+    },
+    highway(s, t, i) {
+      sides(s, t, i, [[edge - 0.12, -0.05], [edge, 0.28], [edge + 0.1, 0.95], [edge + 0.36, 0.95], [edge + 0.4, -1.7]], '#cfcdc6', M.concrete);
+      strip(s, t, i, [edge + 0.4, -1.7], [-edge - 0.4, -1.7], '#a9a7a2', M.concrete);
+      if (i % 6 === 0) sides(s, t, i, [[edge + 0.03, 0.62], [edge + 0.045, 0.69]], i % 12 ? '#8a3a08' : '#7c7e80', M.lamp);
+    },
+    riverbridge(s, t, i) {
+      sides(s, t, i, [[edge, -0.05], [edge + 0.02, 0.15], [edge + 0.28, 0.17]], '#d9d6cf', M.stone);
+      sides(s, t, i, [[edge + 0.28, 0.17], [edge + 3, 0.2]], '#ffffff', M.pavement);
+      sides(s, t, i, [[edge + 3, 0.2], [edge + 3, 1.1], [edge + 3.4, 1.15], [edge + 3.4, -2.2]], '#e4dccb', M.stone);
+      strip(s, t, i, [edge + 3.4, -2.2], [-edge - 3.4, -2.2], '#8c867a', M.stone);
+    },
+    tunnel(s, t, i) {
+      sides(s, t, i, [[edge, -0.05], [edge, 0.9], [edge + 0.18, 0.95]], '#c4c2bb', M.concrete);
+      sides(s, t, i, [[edge + 0.18, 0.95], [edge + 0.4, 3.9]], '#f1ead6', M.tile);
+      sides(s, t, i, [[edge + 0.4, 3.9], [edge - 0.4, 5.3], [edge - 2.4, 6.1]], '#8f8c86', M.concrete);
+      strip(s, t, i, [edge - 2.4, 6.1], [-edge + 2.4, 6.1], '#7f7d78', M.concrete);
+      // por fuera, una losa que lo cubre
+      sides(s, t, i, [[edge + 1.4, 6.9], [edge + 1.4, -2]], '#a5a29b', M.concrete);
+      strip(s, t, i, [-edge - 1.4, 6.9], [edge + 1.4, 6.9], '#a5a29b', M.concrete);
+    },
+    docks(s, t, i) {
+      const isYellow = Math.floor(i / 2) % 2;
+      sides(s, t, i, [[edge - 0.1, -0.05], [edge + 0.05, 0.3], [edge + 0.16, 0.8]], isYellow ? '#e0a818' : '#2a2a2c', M.concrete);
+      sides(s, t, i, [[edge + 0.16, 0.8], [edge + 0.4, 0.8], [edge + 0.5, -0.1]], '#c9c7c0', M.concrete);
+    },
+    mountain(s, t, i) {
+      sides(s, t, i, [[edge - 0.1, -0.01], [edge + 1.8, -0.12]], '#b8aa94', M.earth);
+    },
+  };
+  const PROFILE_OF = { highway: 'highway', bridge: 'highway', riverbridge: 'riverbridge', tunnel: 'tunnel', docks: 'docks', cranes: 'docks', warehouse: 'docks', forest: 'mountain', shrine: 'mountain', village: 'mountain' };
 
   function buildRoad() {
-    const n = samples.length;
     samples.forEach((s, i) => {
-      const t = samples[(i + 1) % n];
+      const t = samples[(i + 1) % samples.length];
       const [z0, z1] = [i * step, (i + 1) * step];
       for (let k = 0; k < ROAD_COLUMNS; k++) {
-        const [a, b] = [k, k + 1].map(c => lerp(-halfWidth - 0.6, halfWidth + 0.6, c / ROAD_COLUMNS));
-        asphalt.quad(across(s, a), across(s, b), across(t, b), across(t, a), '#808080', 0, [[a, z0], [b, z0], [b, z1], [a, z1]]);
+        const [a, b] = [k, k + 1].map(c => lerp(-edge - 0.05, edge + 0.05, c / ROAD_COLUMNS));
+        asphalt.quad(across(s, a), across(s, b), across(t, b), across(t, a), '#ffffff', M.asphalt, [[a, z0], [b, z0], [b, z1], [a, z1]]);
       }
-      const zone = zoneOf(i);
-      const edge = halfWidth + 0.55;
-      if (zone === 'street' || zone === 'arcade' || zone === 'market') {
-        // bordillo, valla baja de tubo y acera
-        bothSides(s, t, [edge, -0.05], [edge, 0.16], '#77777f', M.matte, i);
-        bothSides(s, t, [edge, 0.16], [edge + 6.5, 0.2], '#4b4a55', M.matte, i);
-        for (const y of [0.5, 0.86]) bothSides(s, t, [edge + 0.16, 0.16 + y], [edge + 0.16, 0.24 + y], '#d8dbe2', M.metal, i);
-      } else if (zone === 'highway' || zone === 'bridge') {
-        const wall = i % 40 < 20 ? '#83858c' : '#7b7d85';
-        bothSides(s, t, [edge, -0.05], [edge + 0.1, 0.95], wall, M.matte, i);
-        bothSides(s, t, [edge + 0.1, 0.95], [edge + 0.42, 0.95], '#8d8f96', M.matte, i);
-        bothSides(s, t, [edge + 0.42, 0.95], [edge + 0.42, -1.7], '#5c5e66', M.matte, i);
-        // línea de reflectores
-        if (i % 6 === 0) bothSides(s, t, [edge + 0.02, 0.62], [edge + 0.03, 0.7], i % 12 ? '#ff7a1a' : '#f4f7ff', M.neon, i);
-        // bajo del tablero
-        strip(s, t, [edge + 0.42, -1.7], [-edge - 0.42, -1.7], '#3a3b42', M.matte, i);
-      } else if (zone === 'tunnel') {
-        bothSides(s, t, [edge, -0.05], [edge, 1], '#8a8c90', M.matte, i);
-        bothSides(s, t, [edge, 1], [edge + 0.35, 3.9], '#c9c4b2', M.tile, i);
-        bothSides(s, t, [edge + 0.35, 3.9], [edge - 1.6, 6.1], '#55565c', M.matte, i);
-        strip(s, t, [edge - 1.6, 6.1], [-edge + 1.6, 6.1], '#3f4046', M.matte, i);
-        bothSides(s, t, [edge + 0.02, 1.02], [edge + 0.04, 1.1], '#ff9a2a', M.neon, i);
-      } else if (zone === 'docks' || zone === 'cranes' || zone === 'warehouse') {
-        bothSides(s, t, [edge, -0.05], [edge + 0.12, 0.78], Math.floor(i / 2) % 2 ? '#c9a21a' : '#1d1d22', M.matte, i);
-        bothSides(s, t, [edge + 0.12, 0.78], [edge + 0.4, 0.78], '#9a9aa0', M.matte, i);
-        bothSides(s, t, [edge + 0.4, 0.78], [edge + 0.5, -0.1], '#6b6b72', M.matte, i);
-      } else {
-        // montaña: arcén y quitamiedos metálico
-        bothSides(s, t, [edge, -0.02], [edge + 1.6, -0.08], '#3d3b36', M.earth, i);
-        bothSides(s, t, [edge + 0.1, 0.42], [edge + 0.04, 0.6], '#c3c9d2', M.metal, i);
-        bothSides(s, t, [edge + 0.04, 0.6], [edge + 0.1, 0.78], '#dfe4ec', M.metal, i);
-        if (i % 2 === 0) for (const side of [-1, 1]) world.box(beside(i * step, side * (edge + 0.22), -0.1), 0.1, 0.9, 0.1, '#8a8f98', M.metal);
-        if (i % 4 === 0) for (const side of [-1, 1]) world.box(beside(i * step, side * (edge + 0.1), 0.8), 0.06, 0.1, 0.1, side > 0 ? '#ff5a1a' : '#f4f7ff', M.neon);
-      }
+      PROFILES[PROFILE_OF[track.zoneAt(i * step)] ?? 'town'](s, t, i);
     });
   }
 
-  /* ---------- Farolas y luces de zona ---------- */
-  function streetLamp(z, side, { color = WARM, reach = 2.4, height = 7.2, power = 13, range = 17 } = {}) {
-    const m = beside(z, side * (halfWidth + 1.3), 0.1);
-    world.cylinder(m, 0.11, 0.07, height, 6, '#3a3d46', M.metal);
-    const arm = at(m, 0, height, 0);
-    const s = track.nearest(z);
-    world.box(place(...at(m, 0, height, (-side * reach) / 2), { heading: s.heading }), 0.1, 0.1, reach, '#3a3d46', M.metal);
-    const head = place(arm[0] - s.rx * side * reach, arm[1] - 0.06, arm[2] - s.rz * side * reach, { heading: s.heading });
-    world.box(head, 0.36, 0.12, 0.9, '#2a2c33', M.metal);
-    const g = (x, zz) => at(head, x, -0.02, zz);
-    const hex = color.map(v => Math.min(255, Math.sqrt(v) * 255));
-    world.quad(g(-0.15, 0.4), g(-0.15, -0.4), g(0.15, -0.4), g(0.15, 0.4), hex, M.neon);
-    light(at(head, 0, -0.4, 0), color, power, range, 1.1);
-  }
+  /* ---------- Alumbrado ---------- */
   function buildLamps() {
-    for (let z = 12, i = 0; z < length; z += 25, i++) {
-      const zone = track.zoneAt(z);
-      const side = i % 2 ? 1 : -1;
-      if (zone === 'street') streetLamp(z, side, { color: i % 5 === 0 ? COLD : WARM });
-      else if (zone === 'highway') streetLamp(z, side, { color: SODIUM, height: 9.5, reach: 3.2, power: 62, range: 27 });
-      else if (zone === 'bridge') streetLamp(z, side, { color: COLD, height: 8.5, reach: 2.6, power: 44, range: 25 });
-      else if (zone === 'docks' || zone === 'cranes' || zone === 'warehouse') streetLamp(z, side, { color: i % 3 ? SODIUM : COLD, height: 10, reach: 3, power: 64, range: 28 });
-      else if (zone === 'forest' && i % 3 === 0) streetLamp(z, side, { color: COLD, height: 6, power: 26, range: 20 });
-      else if (zone === 'village') streetLamp(z, side, { color: WARM, height: 5.4, power: 20, range: 18 });
+    const lamp = (name, gap, zones, color, power, options = {}) =>
+      along(gap, zones, (z, i) => {
+        const side = i % 2 ? 1 : -1;
+        const m = facing(z, side, options.away ?? edge + 0.7, 0.1);
+        const isThere = put(name, m, { power: 0 });
+        const [reach, height] = [options.reach ?? 2.2, options.height ?? 7];
+        if (isThere) light(at(m, reach, height - 0.35, 0), typeof color === 'function' ? color(i) : color, power, { down: true, range: options.range, halo: 0.9 });
+      }, gap / 2);
+    lamp('farola_tokio', 24, ['street', 'arcade', 'market'], i => (i % 4 ? WARM : COLD), 150, { range: 26 });
+    lamp('farola_londres', 17, ['embankment', 'whitehall', 'southbank'], [1, 0.72, 0.42], 220, { reach: 0, height: 5, range: 20 });
+    lamp('farola_londres', 15, ['riverbridge'], [1, 0.76, 0.48], 200, { reach: 0, height: 5, range: 20, away: edge + 2.6 });
+    lamp('farola_autopista', 30, ['highway', 'bridge'], SODIUM, 330, { reach: 3, height: 9.5, range: 38 });
+    lamp('farola_puerto', 28, ['docks', 'cranes', 'warehouse'], i => (i % 3 ? SODIUM : COLD), 260, { reach: 1.4, height: 9, range: 34 });
+    lamp('farola_tokio', 46, ['forest'], COLD, 130, { range: 25 });
+    lamp('farola_tokio', 28, ['village'], WARM, 120, { range: 24 });
+    along(7, ['tunnel'], z => both(side => {
+      const m = beside(z, side * halfWidth * 0.5, 6.02);
+      ground.box(shifted(m, 0, 0, 0), 2.1, 0.08, 0.34, '#5a5a58', M.painted);
+      ground.box(shifted(m, 0, -0.03, 0), 1.9, 0.04, 0.22, '#b8854a', M.lamp);
+      light(at(m, 0, -0.35, 0), SODIUM, 26, { range: 13 });
+    }));
+  }
+
+  /* ---------- Edificios ---------- */
+  let buildingCount = 0;
+  /**
+   * Edificio de `bays` módulos de ancho con el frente en `m`. De cerca lleva todos los módulos;
+   * con `isFar`, solo las versiones sencillas en las caras que se ven.
+   */
+  function building(m, style, bays, floors, depth, { isFar = false, tint = linear(pick(STYLES[style].tints)), signs = 0 } = {}) {
+    const { shops, floors: kinds, tops, lit: [dim, bright] } = STYLES[style];
+    const lit = between(dim, bright);
+    const width = bays * BAY;
+    const suffix = isFar ? '_lejos' : '';
+    // casi todas las plantas repiten el mismo dibujo, como en la calle
+    const [main, other] = [1 + Math.floor(random() * kinds), 1 + Math.floor(random() * kinds)];
+    const first = Math.floor(random() * shops);
+    const top = 1 + Math.floor(random() * tops);
+    const height = GROUND_FLOOR + floors * FLOOR;
+    const floorKind = (k, f) => (style === 'londres' ? (f === 0 ? 2 : k % 3 === 1 && main === 3 ? 3 : main) : (k + buildingCount) % 3 === 0 ? other : main);
+    buildingCount++;
+    for (let k = 0; k < bays; k++) {
+      const z = (k - (bays - 1) / 2) * BAY;
+      const kind = 1 + ((first + (style === 'tokio' ? k : Math.floor(k / 2))) % shops);
+      put(`${style}_bajo_${kind}${suffix}`, shifted(m, 0, 0, z), { tint, lit, sign: isFar ? null : pick(SHOP_SIGNS), power: isFar ? 0 : 14 });
+      for (let f = 0; f < floors; f++) put(`${style}_piso_${floorKind(k, f)}${suffix}`, shifted(m, 0, GROUND_FLOOR + f * FLOOR, z), { tint, lit, power: 0 });
+      put(`${style}_remate_${top}${suffix}`, shifted(m, 0, height, z), { tint, lit, power: 0 });
     }
-    // túnel: dos filas de lámparas de sodio en el techo
-    for (let z = 0; z < length; z += 8) {
-      if (track.zoneAt(z) !== 'tunnel') continue;
-      for (const side of [-1, 1]) {
-        const m = beside(z, side * halfWidth * 0.55, 5.95);
-        const g = (x, zz) => at(m, x, 0, zz);
-        world.quad(g(-1.1, 0.16), g(-1.1, -0.16), g(1.1, -0.16), g(1.1, 0.16), '#ffb04a', M.neon);
-        light(at(m, 0, -0.5, 0), SODIUM, 11, 13, 0.7);
+    // costados con ventanas sueltas, trasera lisa y azotea
+    const wall = { londres: M.brick, moderno: M.concrete }[style] ?? M.plaster;
+    const wallColor = tint.map(v => Math.sqrt(v) * 255);
+    const p = (x, y, z) => at(m, x, y, z);
+    const [w, d] = [width / 2, -depth];
+    both(end => {
+      const q = [p(end > 0 ? 0 : d, 0, end * w), p(end > 0 ? d : 0, 0, end * w), p(end > 0 ? d : 0, height, end * w), p(end > 0 ? 0 : d, height, end * w)];
+      ground.quad(...q, wallColor, wall, [[0, 0], [depth, 0], [depth, height], [0, height]]);
+      for (let x = BAY / 2 + 0.6; x < depth - BAY / 2; x += BAY) {
+        for (let f = 0; f < floors; f++) if (random() < 0.5) put(`${style}_piso_${main}_lejos`, shifted(m, -x, GROUND_FLOOR + f * FLOOR, end * (w + 0.02), (end * Math.PI) / 2), { tint, lit, power: 0 });
       }
+    });
+    ground.quad(p(d, 0, w), p(d, 0, -w), p(d, height, -w), p(d, height, w), wallColor, wall, [[0, 0], [width, 0], [width, height], [0, height]]);
+    ground.quad(p(0, height, w), p(0, height, -w), p(d, height, -w), p(d, height, w), '#8a8884', M.concrete, [[0, 0], [width, 0], [width, depth], [0, depth]]);
+    if (!isFar) put(`cubierta_trastos_${1 + Math.floor(random() * 3)}`, shifted(m, -depth / 2, height, 0), { power: 0 });
+    for (let k = 0; k < signs; k++) hangingSign(m, lerp(-w * 0.85, w * 0.85, (k + 0.5) / signs) + between(-0.6, 0.6), between(4.3, 6.5), Math.min(height - 6, 9));
+    if (height > 40) {
+      const tip = p(-depth / 2, height + 4, 0);
+      halos.push({ p: tip, color: [1, 0.05, 0.04], size: 1.4 });
+    }
+    return height;
+  }
+  const SHOP_SIGNS = Array.from({ length: 12 }, (_, i) => `h${i}`);
+  const NEONS = ['#ff2d78', '#19e3ff', '#ffc23a', '#6bff5a', '#ff7a1a', '#a06bff', '#f4f7ff', '#ff3a3a'];
+  function hangingSign(m, z, y, tall) {
+    const i = Math.floor(random() * 16);
+    const h = clamp(tall * between(0.5, 0.9), 2.6, 5.4);
+    panel(shifted(m, 0.95, y, z, Math.PI / 2), h / 4, h, `v${i}`, { isDouble: true, color: linear(NEONS[i % 8]), power: 14 });
+  }
+  function wallSign(m, y, w) {
+    const i = Math.floor(random() * 12);
+    panel(shifted(m, 0.5, y, between(-1.5, 1.5)), w, w * 0.375, `h${i}`, { color: linear(NEONS[(i * 3 + 1) % 8]), power: 30 });
+  }
+
+  /** Fila de edificios a un lado; `gapAt` deja huecos (río, parques). */
+  function row(zones, side, styleAt, { setback = 4.6, isDense = () => false } = {}) {
+    for (let z = 5; z < length - 6; ) {
+      const zone = track.zoneAt(z + 6);
+      if (!zones.includes(zone)) {
+        z += 6;
+        continue;
+      }
+      const style = styleAt(zone);
+      const { height: [low, high] } = STYLES[style];
+      const s = track.nearest(z + 8);
+      const isInside = s.curve * side > 0.012;
+      const isOutside = s.curve * side < -0.012;
+      const bays = isInside ? 2 : isOutside ? 3 : 2 + Math.floor(random() * (style === 'moderno' ? 5 : 3));
+      const width = bays * BAY;
+      // por fuera de la curva las fachadas se abren: hay que juntarlas
+      const advance = width / (1 - clamp(s.curve * side * (halfWidth + setback), -0.75, 0.6));
+      const middle = z + advance / 2;
+      z += advance + (random() < 0.1 && !isOutside ? between(1.5, 3.5) : 0.05);
+      if (isInside && Math.abs(s.curve) > 0.022) continue;
+      const m = facing(middle, side, edge + setback, 0.16);
+      const depth = between(9, 14);
+      const [bx, , bz] = at(m, -depth, 0, 0);
+      if (distanceToTrack(m[12], m[14]) < edge + setback - 1 || distanceToTrack(bx, bz) < edge + setback + 1.5) continue;
+      const floors = Math.round(between(low, high));
+      const dense = isDense(zone);
+      const height = building(m, style, bays, floors, depth, { signs: style === 'tokio' ? (dense ? bays + 1 : 1 + Math.floor(random() * bays)) : 0 });
+      if (style === 'tokio' && random() < (dense ? 0.9 : 0.45)) wallSign(m, between(4.6, 5.4), Math.min(width - 1, 7));
+      if (style !== 'londres' && height > 22 && random() < 0.3) panel(shifted(m, 0.4, between(10, 13), 0), Math.min(width - 1, 11), Math.min(width - 1, 11) * 0.5625, `screen${Math.floor(random() * 3)}`, { color: linear(pick(NEONS)), power: 90 });
+    }
+  }
+  /** Relleno de ciudad detrás de la primera línea, visible entre huecos y desde los puentes. */
+  function background(count, styles, { y = 0, near = 34, reach = 170, allowed = () => true, tall = 1 } = {}) {
+    const [left, front, right, back] = boundsOf(reach);
+    const taken = [];
+    for (let k = 0; k < count * 6 && taken.length < count; k++) {
+      const [x, z] = [between(left, right), between(front, back)];
+      if (!allowed(x, z) || distanceToTrack(x, z) < near || taken.some(([a, b]) => Math.hypot(a - x, b - z) < 21)) continue;
+      taken.push([x, z]);
+      const style = pick(styles);
+      const [low, high] = STYLES[style].height;
+      const nearest = samples.reduce((a, b) => ((b.x - x) ** 2 + (b.z - z) ** 2 < (a.x - x) ** 2 + (a.z - z) ** 2 ? b : a));
+      const toward = Math.round(Math.atan2(nearest.z - z, nearest.x - x) / (Math.PI / 2)) * (Math.PI / 2);
+      building(place(x, y, z, { heading: toward }), style, 3 + Math.floor(random() * 3), Math.round(between(low, high) * tall), between(11, 15), { isFar: true });
     }
   }
 
   /* ---------- Calle ---------- */
-  let buildingId = 0;
-  /**
-   * Edificio con la fachada a la calle. En `m` el frente mira a -z si `side` es 1 (la calle queda a la izquierda).
-   * Los bajos se parten en trozos para que recojan bien la luz de los neones.
-   */
-  function building(m, side, w, h, d, { shop = false, wall = pick(WALLS) } = {}) {
-    const front = (-side * d) / 2;
-    const u = ++buildingId * 500;
-    const pieces = Math.max(1, Math.round(w / 4));
-    const levels = [4.2, 8, 13, h].filter((y, i, all) => y <= h && all.indexOf(y) === i);
-    if (levels.at(-1) !== h) levels.push(h);
-    const face = (ax, az, bx, bz, y0, y1, material, uvs, color = wall) =>
-      world.quad(at(m, ax, y0, az), at(m, bx, y0, bz), at(m, bx, y1, bz), at(m, ax, y1, az), color, material, uvs);
-    for (let k = 0; k < pieces; k++) {
-      // visto desde la calle, de izquierda a derecha
-      const [xa, xb] = [k / pieces, (k + 1) / pieces].map(t => side * w * (0.5 - t));
-      let y0 = shop ? 4.2 : 0;
-      if (shop) {
-        // una de cada tres piezas es muro o portal; el resto, el local
-        const [u0, v0, u1, v1] = regions[`shop${(buildingId * 7 + (k > 2 ? 1 : 0)) % 4}`];
-        const [ua, ub] = [lerp(u0, u1, (k % 2) / 2), lerp(u0, u1, (k % 2) / 2 + 0.5)];
-        if (k % 3 === 2) face(xa, front, xb, front, 0, 3.3, M.matte, null, shade(wall, -0.45));
-        else face(xa, front, xb, front, 0.1, 3.3, M.sign, [[ua, v1], [ub, v1], [ub, v0], [ua, v0]], [20, 46, 0]);
-        face(xa, front, xb, front, 3.3, 4.2, M.matte, null, shade(wall, -0.3));
+  /** Reparte objetos por la acera; cada uno con su frecuencia, distancia al bordillo y giro. */
+  function furniture(zones, list, gap = 5.5) {
+    both(side => along(gap, zones, z => {
+      const s = track.nearest(z);
+      for (const { name, chance, away = 1, turn = 0, tints } of list) {
+        if (random() > chance) continue;
+        if (Array.isArray(name) ? !name.length : !kit.has(name)) continue;
+        put(name, facing(z + between(-2, 2), side, edge + away, 0.16, turn + between(-0.05, 0.05)), { tint: tints ? linear(pick(tints)) : WHITE, power: 10 });
+        if (Math.abs(s.curve) > 0.012) break;
+        break; // uno por hueco: no se amontonan
       }
-      for (const y1 of levels) {
-        if (y1 <= y0) continue;
-        face(xa, front, xb, front, y0, y1, M.facade, [[u + xa * -side, y0], [u + xb * -side, y0], [u + xb * -side, y1], [u + xa * -side, y1]]);
-        y0 = y1;
-      }
-    }
-    // costados, trasera y azotea
-    for (const end of [-1, 1]) {
-      const [za, zb] = end > 0 ? [d / 2, -d / 2] : [-d / 2, d / 2];
-      face((end * w) / 2, za, (end * w) / 2, zb, 0, h, M.facade, [[u + 100, 0], [u + 100 + d, 0], [u + 100 + d, h], [u + 100, h]]);
-    }
-    face((side * -w) / 2, -front, (side * w) / 2, -front, 0, h, M.facade, [[u + 200, 0], [u + 200 + w, 0], [u + 200 + w, h], [u + 200, h]]);
-    world.box(place(...at(m, 0, h, 0), { heading: headingOf(m) }), w + 0.3, 0.7, d + 0.3, shade(wall, -0.2), M.matte);
-    for (let k = 0; k < 2; k++) world.box(place(...at(m, between(-w / 3, w / 3), h + 0.7, between(-d / 3, d / 3)), { heading: headingOf(m) }), between(1.2, 3), between(1, 2.6), between(1.2, 3), '#4a4d55', M.metal);
-    if (h > 34) {
-      const top = at(m, 0, h + 0.7, 0);
-      world.cylinder(place(...top), 0.16, 0.05, 9, 5, '#8a8d95', M.metal);
-      halos.push({ p: [top[0], top[1] + 9, top[2]], color: [1, 0.05, 0.04], size: 1.6 });
-    }
+    }, side > 0 ? gap / 2 : 0));
   }
-  const headingOf = m => Math.atan2(m[2], m[0]);
-
-  /** Rótulo vertical en saliente, perpendicular a la fachada, para leerlo al llegar. */
-  function hangingSign(m, front, side, x, y, i) {
-    const [w, h] = [1.25, 5];
-    const s = place(...at(m, x, y, front - side * (w / 2 + 0.25)), { heading: headingOf(m) });
-    world.box(place(...at(s, 0.12, 0, 0), { heading: headingOf(m) }), 0.22, h, w + 0.08, '#15151b', M.metal);
-    panel(s, w, h, `v${i % 16}`, { both: true, glow: i % 3 ? 130 : 78 });
-    const color = neonColor(['#ff2d78', '#19e3ff', '#ffd23a', '#7bff4a', '#ff7a1a', '#b06bff', '#f4f7ff', '#ff3a3a'][(i % 16) % 8]);
-    light(at(s, -1.2, h / 2 - 1, -side * 0.8), color, 4.6, 11, 1.9);
-  }
-  /** Rótulo pegado a la fachada, que mira a la calle. */
-  function wallSign(m, front, side, x, y, w, h, region, color, power = 6) {
-    const s = place(...at(m, x, y, front - side * 0.22), { heading: headingOf(m) + (side * Math.PI) / 2 });
-    world.box(place(...at(s, 0.1, 0, 0), { heading: headingOf(s) }), 0.16, h, w + 0.1, '#15151b', M.metal);
-    panel(s, w, h, region, { glow: region.startsWith('screen') ? 80 : 120 });
-    light(at(s, -1.8, h / 2, 0), color, power, 13, 0);
-  }
-
-  function buildStreet() {
-    for (const side of [-1, 1]) {
-      for (let z = 6; z < length - 4; ) {
-        const w = between(10, 19);
-        const zone = track.zoneAt(z + w / 2);
-        const isDense = zone === 'arcade' || zone === 'market';
-        if (zone !== 'street' && !isDense) {
-          z += w;
-          continue;
-        }
-        const middle = z + w / 2;
-        z += w + (random() < 0.12 ? between(3, 7) : 0.4);
-        const s = track.nearest(middle);
-        // por dentro de las curvas no cabe: dos fachadas se cruzarían
-        const isInside = s.curve * side > 0.012;
-        const d = between(10, 15);
-        const x = side * (halfWidth + 7 + d / 2);
-        const m = beside(middle, x, 0.18);
-        if (isInside && Math.abs(s.curve) > 0.02) continue;
-        if (distanceToTrack(m[12], m[14]) < halfWidth + 5.5 + d / 2) continue;
-        const h = isDense ? between(13, 30) : random() < 0.22 ? between(36, 62) : between(14, 34);
-        const front = (-side * d) / 2;
-        building(m, side, w, h, d, { shop: true });
-        light(at(m, 0, 2, front - side * 2.6), [COLD, WARM, [1, 0.35, 0.6], [0.45, 1, 0.9]][(buildingId + 0) % 4], isDense ? 5.5 : 3.4, 12);
-        const signs = isDense ? 3 : random() < 0.75 ? 2 : 1;
-        for (let k = 0; k < signs; k++) hangingSign(m, front, side, lerp(-w * 0.4, w * 0.4, (k + 0.5) / signs), between(4.6, 8.5), Math.floor(random() * 16));
-        if (random() < (isDense ? 0.9 : 0.5)) {
-          const i = Math.floor(random() * 12);
-          wallSign(m, front, side, between(-2, 2), between(4.4, 5.2) + (h > 20 ? between(0, 6) : 0), Math.min(w - 2, 8), 3, `h${i}`, neonColor(['#19e3ff', '#7bff4a', '#ff2d78', '#ffd23a'][i % 4]));
-        }
-        if (h > 24 && random() < 0.35) wallSign(m, front, side, 0, between(12, 16), Math.min(w - 1.5, 13), 7.2, `screen${Math.floor(random() * 3)}`, neonColor(['#ff2d78', '#19e3ff', '#7b3cff'][buildingId % 3]), 12);
-        // tubos de neón de esquina
-        if (random() < 0.4) {
-          const color = pick(['#ff2d78', '#19e3ff', '#7b3cff', '#7bff4a']);
-          for (const end of [-1, 1]) world.box(place(...at(m, end * (w / 2 - 0.15), 4.4, front - side * 0.12), { heading: headingOf(m) }), 0.09, h - 5, 0.09, color, M.neon);
-        }
-        for (let k = 0; k < 2; k++) if (random() < 0.4) vending(middle + between(-w / 2, w / 2), side);
-      }
-    }
+  function buildTokyo() {
+    const zones = ['street', 'arcade', 'market'];
+    both(side => row(zones, side, zone => (zone === 'street' && random() < 0.22 ? 'moderno' : 'tokio'), { isDense: zone => zone !== 'street' }));
+    both(side => along(2, zones, z => put('valla_calle', facing(z, side, edge + 0.3, 0.14, 0), { power: 0 })));
+    furniture(zones, [
+      { name: 'vending', chance: 0.16, away: 3.9 }, { name: 'bici', chance: 0.2, away: 1.1, turn: 1.2 }, { name: 'moto', chance: 0.12, away: 1.2, turn: 1.4 },
+      { name: 'papelera', chance: 0.08, away: 1 }, { name: 'cono', chance: 0.1, away: 1 }, { name: 'buzon', chance: 0.05, away: 1.2 }, { name: 'arbol_urbano_1', chance: 0.06, away: 1.6 },
+    ]);
+    along(31, zones, (z, i) => put('poste_cables', facing(z, i % 2 ? 1 : -1, edge + 1.1, 0.14), { power: 0 }), 9);
+    along(172, ['street'], z => both(side => put('semaforo', facing(z, side, edge + 0.8, 0.14), { power: 6 })), 157);
     overStreet();
-  }
-  function vending(z, side) {
-    const m = beside(z, side * (halfWidth + 6.3), 0.2, { heading: (side * Math.PI) / 2 });
-    world.box(place(...at(m, 0.42, 0, 0), { heading: headingOf(m) }), 0.8, 1.95, 1.1, '#2a2a33', M.metal);
-    panel(m, 1.06, 1.9, `vending${Math.floor(random() * 4)}`, { glow: 70 });
-    light(at(m, -0.9, 1.2, 0), COLD, 1.5, 6);
+    background(90, ['tokio', 'moderno', 'moderno'], { near: 36, y: lowest - 0.2, tall: 1.3 });
   }
   /** Cables, farolillos y arcos que cruzan la calle. */
   function overStreet() {
-    for (let z = 20; z < length; z += 9) {
-      const zone = track.zoneAt(z);
-      const reach = halfWidth + 6.8;
-      if (zone === 'street' && random() < 0.55) {
-        for (let k = 0; k < 3; k++) cable(z + between(-2, 2), z + between(-3, 3), reach, between(7, 11), 1.1);
-      } else if (zone === 'market') {
-        cable(z, z, reach, 6.6, 0.8);
-        for (let k = -4; k <= 4; k++) {
-          const t = k / 4.6;
-          const m = beside(z, t * reach, 6.6 - 0.8 * (1 - t * t) - 0.75);
-          world.lathe(m, [[0.1, 0.72], [0.3, 0.6], [0.36, 0.36], [0.3, 0.12], [0.1, 0]], 8, shade('#ff4a24', -0.5), M.neon);
-          if (k % 2 === 0) light(at(m, 0, -0.2, 0), [1, 0.2, 0.08], 2.2, 9);
-        }
-      } else if (zone === 'arcade' && Math.floor(z / 9) % 3 === 0) {
-        // pórtico de neón que cambia de color
-        const color = ['#ff2d78', '#19e3ff', '#b06bff', '#ffd23a'][Math.floor(z / 27) % 4];
-        const s = track.nearest(z);
-        for (const side of [-1, 1]) world.box(beside(z, side * (halfWidth + 1), 0.1), 0.35, 7.6, 0.35, '#1b1b24', M.metal);
-        world.box(beside(z, 0, 7.5), 0.4, 0.5, halfWidth * 2 + 2.4, '#1b1b24', M.metal);
-        world.box(beside(z - 0.26, 0, 7.42), 0.1, 0.1, halfWidth * 2 + 1.8, color, M.neon);
-        for (const side of [-1, 1]) world.box(beside(z - 0.22, side * (halfWidth + 0.8), 0.4), 0.08, 7, 0.08, color, M.neon);
-        for (const x of [-4, 0, 4]) light([s.x + s.rx * x, s.y + 6.6, s.z + s.rz * x], neonColor(color), 4.5, 11, 0);
-        panel(beside(z - 0.3, 0, 8), 7, 2.6, `h${Math.floor(random() * 12)}`);
+    const reach = edge + 3.8;
+    along(9, ['street'], z => {
+      if (random() < 0.7) for (let k = 0; k < 4; k++) cable(z + between(-3, 3), z + between(-5, 5), reach, between(7, 11), 0.9);
+    });
+    along(7, ['market'], z => {
+      cable(z, z, reach, 6.4, 0.8);
+      for (let k = -4; k <= 4; k++) {
+        const t = k / 4.6;
+        const m = beside(z, t * reach, 6.4 - 0.8 * (1 - t * t) - 0.7);
+        ground.lathe(m, [[0.09, 0.62], [0.24, 0.54], [0.3, 0.3], [0.24, 0.08], [0.09, 0]], 10, '#7a2010', M.lamp);
+        if (k % 3 === 0) light(at(m, 0, -0.2, 0), [1, 0.24, 0.1], 9, { range: 9 });
       }
-    }
+    });
+    along(27, ['arcade'], (z, i) => {
+      const color = NEONS[(i * 3) % 6];
+      both(side => ground.box(beside(z, side * (edge + 0.5), 0.1), 0.4, 7.6, 0.4, '#26262c', M.painted));
+      ground.box(beside(z, 0, 7.5), 0.5, 0.6, edge * 2 + 1.4, '#26262c', M.painted);
+      for (const y of [7.42, 8.12]) ground.box(beside(z - 0.28, 0, y), 0.05, 0.05, edge * 2 + 1.2, color, M.lamp);
+      both(side => ground.box(beside(z - 0.22, side * (edge + 0.3), 0.4), 0.05, 7, 0.05, color, M.lamp));
+      for (const x of [-4, 0, 4]) light(at(beside(z, x, 6.8), -1, 0, 0), linear(color), 22, { range: 14 });
+      panel(beside(z - 0.4, 0, 8.4, Math.PI), 6.4, 2.4, `h${i % 12}`);
+    });
   }
   function cable(z0, z1, reach, y, sag) {
     const points = Array.from({ length: 9 }, (_, i) => {
       const t = i / 4 - 1;
-      const m = beside(lerp(z0, z1, i / 8), t * reach, y - sag * (1 - t * t));
-      return [m[12], m[13], m[14]];
+      return at(beside(lerp(z0, z1, i / 8), t * reach, y - sag * (1 - t * t)), 0, 0, 0);
     });
-    for (let i = 0; i < 8; i++) {
-      const [a, b] = [points[i], points[i + 1]];
-      const up = p => [p[0], p[1] + 0.05, p[2]];
-      world.quad(a, b, up(b), up(a), '#0c0c10', M.matte);
-      world.quad(b, a, up(a), up(b), '#0c0c10', M.matte);
+    const up = p => [p[0], p[1] + 0.035, p[2]];
+    for (let i = 0; i < 8; i++) ground.quad(points[i], points[i + 1], up(points[i + 1]), up(points[i]), '#101012', M.rubber);
+  }
+
+  /* ---------- Londres ---------- */
+  const RIVER = [26, 236]; // z de las dos orillas
+  const RIVER_LEVEL = -4.2;
+  function buildLondon() {
+    row(['embankment', 'whitehall'], -1, () => 'londres');
+    row(['whitehall'], 1, () => 'londres');
+    row(['southbank'], -1, () => (random() < 0.45 ? 'moderno' : 'londres'), { setback: 6 });
+    const zones = ['embankment', 'whitehall', 'southbank'];
+    // del lado del río, pretil de piedra con verja y árboles
+    along(2, ['embankment', 'southbank'], z => put('verja_londres', facing(z, 1, edge + 4.6, 0.16), { power: 0 }));
+    along(13, ['embankment', 'southbank'], (z, i) => put(`arbol_urbano_${1 + (i % 2)}`, facing(z, 1, edge + 3, 0.16, random() * 6), { stretch: between(0.9, 1.2), power: 0 }), 6);
+    furniture(zones, [
+      { name: 'cabina', chance: 0.07, away: 1.5 }, { name: 'buzon', chance: 0.05, away: 1.1 }, { name: 'banco', chance: 0.1, away: 2.4 }, { name: 'bolardo', chance: 0.25, away: 0.6 },
+      { name: 'papelera', chance: 0.08, away: 1 }, { name: 'parada_bus', chance: 0.03, away: 2 }, { name: 'quiosco', chance: 0.03, away: 2.2 }, { name: 'cono', chance: 0.05, away: 0.8 },
+    ]);
+    both(side => along(2, ['whitehall', 'embankment'], z => {
+      if (Math.floor(z / 40) % 3 === 0) put('valla_calle', facing(z, side, edge + 0.3, 0.14), { power: 0, tint: linear('#3a3c40') });
+    }));
+    for (const [z, side, name] of [[0.72, -1, 'autobus'], [0.8, 1, 'taxi'], [0.86, -1, 'taxi'], [0.4, -1, 'autobus'], [0.32, -1, 'taxi'], [0.95, -1, 'autobus']]) {
+      put(name, beside(z * length, side * (edge + 1.7), 0.17, side < 0 ? 0 : Math.PI), { power: 8 });
     }
+    // agua, orillas y arcos bajo los puentes
+    const [left, , right] = boundsOf(420);
+    const [near, far] = RIVER;
+    for (let x = left; x < right; x += 40) {
+      for (let z = near; z < far; z += 42) ground.quad([x, RIVER_LEVEL, z + 42], [x + 40, RIVER_LEVEL, z + 42], [x + 40, RIVER_LEVEL, z], [x, RIVER_LEVEL, z], '#ffffff', M.water);
+      ground.quad([x, RIVER_LEVEL - 1, near], [x + 40, RIVER_LEVEL - 1, near], [x + 40, 0.12, near], [x, 0.12, near], '#cfc6b4', M.stone, [[x, 0], [x + 40, 0], [x + 40, 5], [x, 5]]);
+      ground.quad([x + 40, RIVER_LEVEL - 1, far], [x, RIVER_LEVEL - 1, far], [x, 0.12, far], [x + 40, 0.12, far], '#cfc6b4', M.stone, [[x, 0], [x + 40, 0], [x + 40, 5], [x, 5]]);
+    }
+    along(34, ['riverbridge'], z => {
+      const s = track.nearest(z);
+      if (s.z > near + 8 && s.z < far - 8) ground.box(place(s.x, RIVER_LEVEL - 1, s.z, { heading: s.heading }), 5, s.y - RIVER_LEVEL - 1, edge * 2 + 9, '#d8cfbd', M.stone);
+    });
+    const bridges = samples.filter((s, i) => track.zoneAt(i * step) === 'riverbridge' && Math.abs(s.z - (near + far) / 2) < 1.4);
+    const west = bridges.at(-1);
+    for (const offset of [-36, 36]) put('torre_puente', place(west.x, west.y - 0.2, west.z + offset, { heading: west.heading }), { power: 40 });
+    for (const offset of [-36, 36]) for (const side of [-1, 1]) for (const y of [4, 16]) light([west.x + side * 13, west.y + y, west.z + offset + 6], [1, 0.72, 0.4], 160, { range: 24 });
+    put('torre_reloj', place(-318, 0.1, 2, { heading: 0 }), { power: 40 });
+    for (const [x, z] of [[-306, 12], [-306, -8], [-318, 14]]) light([x, 6, z], [1, 0.7, 0.36], 420, { range: 42 });
+    put('noria', place(-60, 0, 222, { heading: Math.PI / 2 }), { power: 14 });
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      halos.push({ p: [-60 + Math.cos(a) * 42, 46 + Math.sin(a) * 42, 220], color: [0.9, 0.12, 0.3], size: 1.5 });
+    }
+    for (const x of [-90, -60, -30]) light([x, 8, 232], [1, 0.2, 0.45], 260, { range: 40 });
+    background(150, ['londres', 'londres', 'moderno'], { near: 30, reach: 190, allowed: (x, z) => z < near - 16 || z > far + 44, tall: 1.1 });
   }
 
   /* ---------- Autopista ---------- */
   function buildHighway() {
-    // pilares del tablero
-    for (let z = 10; z < length; z += 30) {
-      const zone = track.zoneAt(z);
-      if (zone !== 'highway' && zone !== 'tunnel') continue;
+    along(30, ['highway', 'tunnel', 'bridge'], z => {
       const s = track.nearest(z);
       const h = s.y - 1.7 - map.ground;
-      const m = place(s.x, map.ground, s.z, { heading: s.heading });
       // el pilar no puede caer sobre la calzada que pasa por debajo
-      const blocks = samples.some(o => o.y < s.y - 5 && (o.x - s.x) ** 2 + (o.z - s.z) ** 2 < 190);
-      if (h < 3 || blocks) continue;
-      world.box(m, 2.2, h - 1.4, 3.4, '#6a6c74', M.matte);
-      world.box(place(s.x, map.ground + h - 1.4, s.z, { heading: s.heading }), 2.6, 1.4, halfWidth * 1.7, '#73757d', M.matte);
-    }
-    // pórticos con señales
-    for (let z = 60; z < length; z += 210) {
-      if (track.zoneAt(z) !== 'highway') continue;
-      for (const side of [-1, 1]) world.box(beside(z, side * (halfWidth + 1), 0), 0.4, 7.4, 0.4, '#8d929c', M.metal);
-      world.box(beside(z, 0, 7), 0.4, 0.4, halfWidth * 2 + 2.4, '#8d929c', M.metal);
-      panel(beside(z - 0.3, -2.8, 6), 8, 3.2, 'highway', { id: 3 });
-      light(at(beside(z - 0.3, -2.8, 7), -3, 0, 0), [0.4, 1, 0.75], 3, 12);
-    }
-    // pantallas antirruido con neón, a ratos
-    for (let z = 0; z < length; z += 4) {
-      if (track.zoneAt(z) !== 'highway' || Math.floor(z / 130) % 3 !== 1) continue;
-      for (const side of [-1, 1]) {
-        const [a, b] = [beside(z, side * (halfWidth + 0.9), 0.95), beside(z + 4, side * (halfWidth + 0.9), 0.95)];
-        const q = [at(a, 0, 0, 0), at(b, 0, 0, 0), at(b, 0, 2.5, side * 0.5), at(a, 0, 2.5, side * 0.5)];
-        world.quad(...(side > 0 ? q : [...q].reverse()), '#39424f', M.tile, [[0, 0], [4, 0], [4, 2.5], [0, 2.5]]);
-      }
-    }
-    // la ciudad que pasa por debajo
-    const bounds = boundsOf(150);
-    for (let k = 0; k < 330; k++) {
-      const [x, z] = [between(bounds[0], bounds[2]), between(bounds[1], bounds[3])];
-      const away = distanceToTrack(x, z);
-      if (away < 24 || isOverWater(x, z)) continue;
-      const h = away < 45 ? between(9, 34) : between(16, 90) * (random() < 0.3 ? 1.35 : 0.8);
-      const m = place(x, map.ground, z, { heading: Math.round(random() * 4) * 1.5708 + 0.3 });
-      const [w, d] = [between(14, 26), between(12, 22)];
-      building(m, 1, w, h, d);
-      if (away < 75 && h > 16) {
-        // rótulos en azoteas, orientados al tramo más cercano
-        const near = samples.reduce((a, b) => ((b.x - x) ** 2 + (b.z - z) ** 2 < (a.x - x) ** 2 + (a.z - z) ** 2 ? b : a));
-        const toward = Math.atan2(near.z - z, near.x - x);
-        const s = place(x + Math.cos(toward) * 5, map.ground + h + 1, z + Math.sin(toward) * 5, { heading: toward + Math.PI });
-        const i = Math.floor(random() * 12);
-        if (random() < 0.8) {
-          panel(s, 13, 4.9, `h${i}`);
-          light(at(s, -3, 2.4, 0), neonColor(['#19e3ff', '#7bff4a', '#ff2d78', '#ffd23a'][i % 4]), 10, 24, 0);
-        }
-      }
+      const blocks = samples.some(o => o.y < s.y - 5 && (o.x - s.x) ** 2 + (o.z - s.z) ** 2 < 260);
+      if (h < 3 || blocks) return;
+      const m = place(s.x, map.ground, s.z, { heading: s.heading });
+      ground.box(m, 2.2, h - 1.3, 3.6, '#c4c2bb', M.concrete);
+      ground.box(shifted(m, 0, h - 1.3, 0), 2.7, 1.35, edge * 2 - 1, '#c4c2bb', M.concrete);
+    }, 10);
+    along(230, ['highway'], z => {
+      put('portico_autopista', beside(z, 0, 0, Math.PI), { sign: 'highway', power: 10 });
+      panel(beside(z - 0.5, -2.8, 6.1, Math.PI), 7.4, 2.96, 'highway');
+      light(at(beside(z, -2.8, 8), -3, 0, 0), [0.7, 1, 0.85], 40, { range: 14 });
+    }, 60);
+    // pantallas antirruido translúcidas, a ratos
+    along(4, ['highway'], z => {
+      if (Math.floor(z / 130) % 3 !== 1) return;
+      both(side => {
+        const m = beside(z, side * (edge + 0.22), 0.95);
+        ground.box(shifted(m, -2, 0, 0), 0.12, 2.6, 0.12, '#8d929c', M.zinc);
+        ground.box(shifted(m, 0, 0.1, 0), 3.9, 2.3, 0.04, '#5a6a72', M.painted);
+      });
+    });
+    both(side => along(9, ['highway'], z => {
+      if (Math.floor(z / 95) % 2 || track.nearest(z).curve * side > 0.01) return;
+      const i = Math.floor(z / 9) % 12;
+      if (i % 4 === 0) panel(facing(z, side, edge + 9, 5), 9, 3.4, `h${i}`, { color: linear(NEONS[i % 8]), power: 60 });
+    }));
+    bigGround('#8d8b86', M.asphalt, map.ground);
+    background(230, ['tokio', 'moderno', 'moderno'], { near: 27, reach: 170, y: map.ground, tall: 1.25, allowed: (x, z) => !isOverWater(x, z) });
+    // farolas de las calles de abajo
+    const [left, front, right, back] = boundsOf(110);
+    for (let k = 0; k < 260; k++) {
+      const [x, z] = [between(left, right), between(front, back)];
+      if (distanceToTrack(x, z) > 24 && !isOverWater(x, z)) light([x, map.ground + 6, z], random() < 0.7 ? WARM : COLD, 170, { range: 26, halo: 0.8 });
     }
   }
-  function boundsOf(margin) {
-    const xs = samples.map(s => s.x);
-    const zs = samples.map(s => s.z);
-    return [Math.min(...xs) - margin, Math.min(...zs) - margin, Math.max(...xs) + margin, Math.max(...zs) + margin];
-  }
-  const bridgeSamples = samples.filter((_, i) => zoneOf(i) === 'bridge');
-  const isOverWater = (x, z) => bridgeSamples.some(s => (s.x - x) ** 2 + (s.z - z) ** 2 < 95 ** 2);
-
+  const bridgeSamples = samples.filter((_, i) => track.zoneAt(i * step) === 'bridge');
+  const isOverWater = (x, z) => bridgeSamples.some(s => (s.x - x) ** 2 + (s.z - z) ** 2 < 85 ** 2);
   /** Puente colgante: dos torres, cables principales y tirantes con bombillas. */
   function buildBridge() {
-    if (!bridgeSamples.length) return;
     const start = samples.indexOf(bridgeSamples[0]) * step;
     const span = bridgeSamples.length * step;
-    const towers = [0.2, 0.8].map(t => start + span * t);
-    const [low, high] = [2.2, 34];
+    const [low, high] = [2.2, 32];
     const cableY = z => {
       const t = (z - start) / span;
       if (t < 0.2) return lerp(low, high, (t / 0.2) ** 1.4);
       if (t > 0.8) return lerp(low, high, ((1 - t) / 0.2) ** 1.4);
-      const u = (t - 0.5) / 0.3;
-      return lerp(4, high, u * u);
+      return lerp(4, high, ((t - 0.5) / 0.3) ** 2);
     };
-    for (const z of towers) {
-      for (const side of [-1, 1]) {
-        world.box(beside(z, side * (halfWidth + 2.2), -24), 2.4, 60, 1.9, '#c9ced8', M.metal);
-        for (let y = 4; y < 34; y += 6) light(at(beside(z, side * (halfWidth + 0.6), y), -2.4, 0, 0), [0.35, 0.6, 1], 5, 12);
-      }
-      for (const y of [12, 23, 33]) world.box(beside(z, 0, y), 1.8, 1.8, halfWidth * 2 + 4.6, '#c9ced8', M.metal);
-      const s = track.nearest(z);
-      halos.push({ p: [s.x, s.y + 37, s.z], color: [1, 0.06, 0.04], size: 2.6 });
+    for (const z of [0.2, 0.8].map(t => start + span * t)) {
+      both(side => {
+        ground.box(beside(z, side * (edge + 2), -22), 2.6, 56, 2, '#e3e6ea', M.painted);
+        for (let y = 3; y < 32; y += 7) light(at(beside(z, side * (edge + 0.4), y), -2.6, 0, 0), [0.55, 0.72, 1], 60, { range: 15 });
+      });
+      for (const y of [11, 22, 31]) ground.box(beside(z, 0, y), 1.9, 1.7, edge * 2 + 4, '#e3e6ea', M.painted);
+      halos.push({ p: at(beside(z, 0, 36), 0, 0, 0), color: [1, 0.06, 0.04], size: 2.2 });
     }
-    for (const side of [-1, 1]) {
-      const x = side * (halfWidth + 1.5);
-      for (let z = start; z < start + span; z += 6) {
-        const [a, b] = [z, Math.min(z + 6, start + span)].map(v => {
-          const m = beside(v, x, cableY(v));
-          return [m[12], m[13], m[14]];
-        });
-        const up = p => [p[0], p[1] + 0.3, p[2]];
-        world.quad(a, b, up(b), up(a), '#d8dde8', M.metal);
-        world.quad(b, a, up(a), up(b), '#d8dde8', M.metal);
-        world.box(beside(z, x, 0.6), 0.07, Math.max(0.1, cableY(z) - 0.6), 0.07, '#aab0bc', M.metal);
-        halos.push({ p: up(a), color: [0.75, 0.88, 1], size: 0.55 });
+    both(side => {
+      const x = side * (edge + 1.4);
+      for (let z = start; z < start + span; z += 5) {
+        const [a, b] = [z, Math.min(z + 5, start + span)].map(v => at(beside(v, x, cableY(v)), 0, 0, 0));
+        const up = p => [p[0], p[1] + 0.32, p[2]];
+        ground.quad(a, b, up(b), up(a), '#d8dde8', M.painted);
+        ground.box(beside(z, x, 0.6), 0.06, Math.max(0.1, cableY(z) - 0.6), 0.06, '#aab0bc', M.zinc);
+        halos.push({ p: up(a), color: [0.75, 0.88, 1], size: 0.4 });
       }
-    }
+    });
   }
 
   /* ---------- Montaña ---------- */
   function groundHeight(x, z) {
-    let nearest = Infinity;
-    let weights = 0;
-    let height = 0;
+    let [nearest, weights, height] = [Infinity, 0, 0];
     for (let i = 0; i < samples.length; i += 2) {
       const s = samples[i];
       const [dx, dz] = [x - s.x, z - s.z];
@@ -427,215 +450,119 @@ export function buildCity(track, regions) {
     return height / weights - 0.42 + away * (hills + 5);
   }
   function buildMountain() {
-    const CELL = 6;
-    const [left, near, right, far] = boundsOf(130);
+    const SIZE = 5;
+    const [left, near, right, far] = boundsOf(125);
     const grid = [];
-    for (let z = near; z <= far; z += CELL) {
-      const row = [];
-      for (let x = left; x <= right; x += CELL) row.push([x, groundHeight(x, z), z]);
-      grid.push(row);
+    for (let z = near; z <= far; z += SIZE) {
+      const line = [];
+      for (let x = left; x <= right; x += SIZE) line.push([x, groundHeight(x, z), z]);
+      grid.push(line);
     }
-    world.surface(grid, '#4a5138', M.earth, { flip: true, crease: 0 });
+    ground.surface(grid, '#b0a890', M.earth, { flip: true, crease: 0, uvOf: face => face.map(p => [p[0], p[2]]) });
+    both(side => along(4, ['forest', 'shrine', 'village'], z => put('quitamiedos', facing(z, side, edge + 0.12, 0), { power: 0 })));
 
-    const AUTUMN = ['#8f3a1c', '#b5571f', '#a8741f', '#6d2a1c', '#3d4a26', '#2f4030'];
-    const planted = [];
-    for (let k = 0; k < 5200 && planted.length < 1500; k++) {
+    const planted = new Map();
+    const cellOf = (x, z) => `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
+    for (let k = 0; k < 9000 && planted.size < 2400; k++) {
       const s = track.nearest(random() * length);
-      const x = pick([-1, 1]) * (halfWidth + 3 + random() ** 1.7 * 58);
-      const [px, , pz] = across(s, x);
-      const away = distanceToTrack(px, pz);
-      if (away < halfWidth + 2.6 || planted.some(([ax, az]) => (ax - px) ** 2 + (az - pz) ** 2 < 5.5)) continue;
-      planted.push([px, pz]);
-      tree(px, groundHeight(px, pz) - 0.3, pz, away, AUTUMN);
+      const [x, , z] = across(s, pick([-1, 1]) * (halfWidth + 3.4 + random() ** 1.7 * 62));
+      if (planted.has(cellOf(x, z)) || distanceToTrack(x, z) < halfWidth + 3.2) continue;
+      planted.set(cellOf(x, z), true);
+      const isCedar = random() < 0.6;
+      const scale = between(0.8, 1.35);
+      const autumn = pick(['#ffffff', '#ffd9b0', '#ffb890', '#e8ffd0']);
+      put(isCedar ? `cedro_${1 + Math.floor(random() * 2)}` : `arce_${1 + Math.floor(random() * 2)}`, place(x, groundHeight(x, z) - 0.25, z, { heading: random() * 6.28 }), { tint: isCedar ? linear(pick(['#ffffff', '#dfe8d8', '#c8d8c8'])) : linear(autumn), stretch: scale, power: 0 });
     }
-  }
-  function tree(x, y, z, away, palette) {
-    const isCedar = random() < 0.5;
-    const scale = between(0.8, 1.35);
-    const detail = away < 26 ? 1 : 0;
-    if (isCedar) {
-      const h = between(9, 16) * scale;
-      world.cylinder(place(x, y, z), 0.24, 0.12, h * 0.4, 5, '#3a2c22', M.matte);
-      const layers = detail ? 5 : 3;
-      for (let i = 0; i < layers; i++) {
-        const t = i / layers;
-        const m = place(x, y + h * (0.18 + t * 0.62), z, { heading: random() * 6 });
-        world.lathe(m, [[0, h * 0.3], [(1 - t) * 2.3 * scale + 0.35, 0]], detail ? 8 : 5, shade('#24382a', t * 0.14), M.leaves, { crease: 0.3 });
-      }
-      return;
-    }
-    const color = pick(palette);
-    const h = between(4.4, 7.5) * scale;
-    world.cylinder(place(x, y, z, { heading: random() * 6, pitch: between(-0.08, 0.08) }), 0.2, 0.1, h, 5, '#4a3a2e', M.matte);
-    for (let i = 0; i < (detail ? 5 : 2); i++) {
-      const spread = i ? 1.5 * scale : 0;
-      const m = place(x + between(-spread, spread), y + h + between(-1.2, 0.8), z + between(-spread, spread), { scale: [1, 0.72, 1] });
-      world.blob(m, between(1.5, 2.3) * scale * (detail ? 1 : 1.35), shade(color, between(-0.15, 0.18)), M.leaves, { rings: detail ? 5 : 4, sides: detail ? 8 : 6, rough: 0.34, random });
-    }
-  }
-  /** Santuario: hilera de toriis sobre la carretera y faroles de piedra. */
-  function buildShrine() {
-    for (let z = 0, i = 0; z < length; z += 15, i++) {
-      if (track.zoneAt(z) !== 'shrine') continue;
-      torii(z, halfWidth + 1.9);
-      for (const side of [-1, 1]) stoneLantern(z + 7.5, side * (halfWidth + 2.5));
-    }
-  }
-  function torii(z, reach) {
-    const red = '#c22a14';
-    for (const side of [-1, 1]) {
-      world.cylinder(beside(z, side * reach, -0.4), 0.42, 0.34, 8, 10, red, M.matte);
-      world.cylinder(beside(z, side * reach, -0.4), 0.52, 0.5, 1.1, 10, '#17171a', M.matte);
-    }
-    world.box(beside(z, 0, 6), 0.4, 0.55, reach * 2 + 1.6, red, M.matte);
-    world.box(beside(z, 0, 7.4), 0.62, 0.55, reach * 2 + 3.2, red, M.matte);
-    world.box(beside(z, 0, 7.95), 0.8, 0.28, reach * 2 + 3.9, '#17171a', M.matte);
-    world.box(beside(z, 0, 6.5), 0.3, 0.95, 0.9, '#17171a', M.matte);
-    for (const side of [-1, 1]) light(at(beside(z, side * (reach - 1.1), 1), -1.6, 0, 0), [1, 0.42, 0.16], 5, 9);
-  }
-  function stoneLantern(z, x) {
-    const m = beside(z, x, -0.2);
-    world.cylinder(m, 0.34, 0.22, 1, 6, '#6e6f72', M.matte);
-    world.box(place(...at(m, 0, 1, 0)), 0.7, 0.14, 0.7, '#77787b', M.matte);
-    world.box(place(...at(m, 0, 1.14, 0)), 0.44, 0.46, 0.44, '#ffb35a', M.neon);
-    world.cylinder(place(...at(m, 0, 1.6, 0)), 0.62, 0.1, 0.42, 6, '#5f6063', M.matte);
-    light(at(m, 0, 1.4, 0), [1, 0.5, 0.18], 1.9, 8, 0.9);
-  }
-  /** Casas de madera con tejado y ventanas de papel encendidas. */
-  function buildVillage() {
-    for (let z = 0; z < length; z += 17) {
-      if (track.zoneAt(z) !== 'village') continue;
-      for (const side of [-1, 1]) {
-        if (random() < 0.2) continue;
-        const m = beside(z + between(-2, 2), side * (halfWidth + between(8.5, 11)), -0.4, { heading: between(-0.08, 0.08) });
-        if (distanceToTrack(m[12], m[14]) < halfWidth + 7) continue;
-        const [w, d] = [between(8, 12), 7];
-        const front = (-side * d) / 2;
-        world.box(m, w, 3.4, d, '#4a3524', M.matte);
-        for (let k = 0; k < 4; k++) {
-          const x = lerp(-w / 2 + 1.2, w / 2 - 1.2, k / 3);
-          world.box(place(...at(m, x, 0.7, front - side * 0.02), { heading: headingOf(m) }), 1.5, 1.8, 0.1, shade('#ffb56a', -0.62), M.neon);
-        }
-        const roof = [[-d / 2 - 1.3, 3.2], [0, 6.2], [d / 2 + 1.3, 3.2]];
-        for (const [a, b] of [[0, 1], [1, 2]]) {
-          const p = (x, i) => at(m, x, roof[i][1], roof[i][0]);
-          world.quad(p(w / 2 + 0.8, a), p(-w / 2 - 0.8, a), p(-w / 2 - 0.8, b), p(w / 2 + 0.8, b), '#23262e', M.metal, [[0, 0], [w, 0], [w, 5], [0, 5]]);
-          world.quad(p(-w / 2 - 0.8, a), p(w / 2 + 0.8, a), p(w / 2 + 0.8, b), p(-w / 2 - 0.8, b), '#23262e', M.matte);
-        }
-        light(at(m, 0, 1.6, front - side * 2), WARM, 5, 11);
-        const i = Math.floor(random() * 16);
-        if (random() < 0.5) hangingSign(m, front, side, w * 0.4, 0.4, i);
-      }
-    }
+    along(15, ['shrine'], (z, i) => {
+      put('torii', beside(z, 0, -0.1), { power: 12 });
+      both(side => {
+        put('farol_piedra', facing(z + 7.5, side, edge + 1.8, -0.1), { power: 0 });
+        light(at(facing(z + 7.5, side, edge + 1.8), 0.3, 1.5, 0), [1, 0.5, 0.18], 14, { range: 10, halo: 0.6 });
+        light(at(beside(z, side * (edge - 0.4), 1), -1.6, 0, 0), [1, 0.44, 0.18], 26, { range: 13 });
+      });
+    });
+    both(side => along(17, ['village'], z => {
+      const m = facing(z + between(-2, 2), side, edge + between(5, 7), -0.2, between(-0.06, 0.06));
+      if (random() < 0.15 || distanceToTrack(...[at(m, -5, 0, 0)].flatMap(p => [p[0], p[2]])) < edge + 6) return;
+      put(`casa_madera_${1 + Math.floor(random() * 2)}`, m, { lit: 0.8, power: 12 });
+      light(at(m, 1.6, 2.2, 0), WARM, 40, { range: 13 });
+      if (random() < 0.35) put('vending', facing(z + 7, side, edge + 2.4, -0.05), { power: 10, sign: `vending${Math.floor(random() * 4)}` });
+    }, side > 0 ? 6 : 0));
   }
 
   /* ---------- Puerto ---------- */
-  const CONTAINERS = ['#a8321e', '#1d4f7a', '#2f6b4a', '#b07a1c', '#6d6f76', '#7a2a4a', '#c9c4b8', '#274060'];
-  function container(m) {
-    const color = pick(CONTAINERS);
-    world.box(m, 12.2, 2.55, 2.45, color, M.metal, shade(color, -0.25));
-    world.box(place(...at(m, 0, 0.02, 0), { heading: headingOf(m) }), 12.3, 0.16, 2.52, shade(color, -0.45), M.matte);
-  }
+  const CONTAINERS = ['#a8432e', '#2f5f8a', '#3d7355', '#b8862c', '#7d8086', '#7a3448', '#cfcabd', '#2f4a68', '#8a5a34'].map(linear);
   function buildDocks() {
-    for (const side of [-1, 1]) {
-      for (let z = 8; z < length; z += 13.4) {
-        const zone = track.zoneAt(z);
+    both(side => {
+      along(13, ['docks', 'cranes'], z => {
         const s = track.nearest(z);
-        if (s.curve * side > 0.012) continue;
-        if (zone === 'warehouse') {
-          if (Math.floor(z / 13.4) % 3) continue;
-          const m = beside(z + 12, side * (halfWidth + 17), 0);
-          if (distanceToTrack(m[12], m[14]) < halfWidth + 14) continue;
-          world.box(m, 36, 11, 22, '#4c5561', M.metal, '#2f343c');
-          for (const x of [-11, 0, 11]) {
-            panel(place(...at(m, x, 0, -side * 11.1), { heading: headingOf(m) + (side * Math.PI) / 2 }), 8, 5.6, 'garage', { glow: 60 });
-            light(at(m, x, 3.6, -side * 14), WARM, 10, 16);
-          }
-          wallSign(m, -side * 11, side, 0, 7, 12, 3.6, `h${(Math.floor(z) * 5) % 12}`, neonColor('#19e3ff'), 9);
-          continue;
-        }
-        if (zone !== 'docks' && zone !== 'cranes') continue;
-        for (let row = 0; row < 3; row++) {
-          const x = side * (halfWidth + 3.2 + row * 3.1);
-          const high = 1 + Math.floor(random() * (row + 2.4));
+        if (s.curve * side > 0.012 && Math.abs(s.curve) > 0.02) return;
+        for (let line = 0; line < 3; line++) {
+          const high = 1 + Math.floor(random() * (line + 2.4));
           for (let level = 0; level < high; level++) {
-            const m = beside(z, x, level * 2.6, { heading: between(-0.012, 0.012) });
-            if (distanceToTrack(m[12], m[14]) < halfWidth + 2.6) break;
-            container(m);
+            const m = beside(z, side * (edge + 3 + line * 2.9), level * 2.6, between(-0.01, 0.01));
+            if (distanceToTrack(m[12], m[14]) < edge + 2.2) break;
+            put(random() < 0.16 ? 'contenedor_corto' : 'contenedor', m, { tint: pick(CONTAINERS), power: 0 });
           }
         }
-        if (random() < 0.2) {
-          const m = beside(z, side * (halfWidth + 1.75), 8.1);
-          panel(m, 5.4, 2, `h${Math.floor(random() * 12)}`);
-          world.box(beside(z + 0.2, side * (halfWidth + 1.75), 0), 0.24, 8.2, 0.24, '#5c6069', M.metal);
-          light(at(m, -2, 1, 0), neonColor('#ff2d78'), 6, 13);
+        if (random() < 0.12) panel(beside(z, side * (edge + 1.5), 7.9, Math.PI), 4.8, 1.8, `h${Math.floor(random() * 12)}`, { color: linear(pick(NEONS)), power: 30 });
+      }, 6);
+      along(BAY * 6, ['warehouse'], z => {
+        const m = facing(z, side, edge + 5, 0.05);
+        if (distanceToTrack(...[at(m, -9, 0, 0)].flatMap(p => [p[0], p[2]])) < edge + 11) return;
+        const tint = linear(pick(['#8fa0a8', '#a89a86', '#7f8a80', '#9a8f8c']));
+        for (let k = 0; k < 6; k++) {
+          const cut = shifted(m, 0, 0, (k - 2.5) * BAY);
+          put(k % 3 === 1 ? 'nave_puerta' : 'nave_muro', cut, { tint, power: 14 });
+          put('nave_remate', shifted(cut, 0, nave, 0), { tint, power: 14 });
         }
-      }
-    }
-    for (let z = 40; z < length; z += 62) if (track.zoneAt(z) === 'cranes') crane(z);
-    ship(track.length * 0.42, 1);
+        ground.box(shifted(m, -9.1, 0, 0), 18, nave + 0.8, BAY * 6, '#83878a', M.painted);
+        light(at(m, 2, 5.4, 0), WARM, 120, { range: 22, down: true, halo: 0.7 });
+      });
+    });
+    along(62, ['cranes'], z => {
+      put('grua_portico', beside(z, 0, 0), { power: 30 });
+      both(side => light(at(beside(z, side * (halfWidth + 3), 17), 0, 0, 0), COLD, 700, { range: 42, down: true, halo: 1.6 }));
+    }, 30);
+    furniture(['docks', 'cranes', 'warehouse'], [{ name: 'cono', chance: 0.12, away: 1.2 }, { name: 'valla_obra', chance: 0.05, away: 1.3 }, { name: 'furgoneta', chance: 0.02, away: 2.6, turn: 1.57 }], 9);
+    bigGround('#9c9a94', M.asphalt, map.ground - 0.06, (x, z) => distanceToTrack(x, z) > 90);
+    background(60, ['moderno'], { near: 130, reach: 260, tall: 1.2 });
   }
-  /** Grúa pórtico que pasa por encima de la pista. */
-  function crane(z) {
-    const reach = halfWidth + 14;
-    for (const side of [-1, 1]) {
-      for (const x of [-5, 5]) world.box(beside(z + x, side * reach, 0), 1.1, 22, 1.1, '#c8451c', M.metal);
-      world.box(beside(z, side * reach, 9), 10, 0.9, 0.9, '#c8451c', M.metal);
-      light(at(beside(z, side * (halfWidth + 4), 19), 0, 0, 0), COLD, 34, 34, 2);
-    }
-    for (const x of [-5, 5]) world.box(beside(z + x, 0, 22), 1.3, 1.6, reach * 2 + 18, '#d9521f', M.metal);
-    world.box(beside(z, 5, 20.4), 5, 2.4, 3.4, '#e6e8ee', M.metal);
-    container(beside(z, 5, 14));
-    for (const end of [-1, 1]) world.box(beside(z + end * 4, 5, 16.6), 0.08, 4, 0.08, '#101014', M.matte);
-    for (const end of [-1, 1]) halos.push({ p: at(beside(z, end * (reach + 8), 24), 0, 0, 0), color: [1, 0.06, 0.04], size: 2 });
-  }
-  function ship(z, side) {
-    const m = beside(z, side * 95, -1);
-    if (distanceToTrack(m[12], m[14]) < 55) return;
-    world.box(m, 120, 13, 22, '#20242e', M.metal, '#5a2a1c');
-    world.box(place(...at(m, -46, 13, 0), { heading: headingOf(m) }), 14, 17, 18, '#d8dbe2', M.facade);
-    for (let k = 0; k < 26; k++) container(place(...at(m, -28 + (k % 7) * 13, 13 + Math.floor(k / 14) * 2.6, -7 + (Math.floor(k / 7) % 2) * 5), { heading: headingOf(m) }));
-  }
+  const nave = kit.data.nave_muro?.alto ?? 7.5;
 
-  /* ---------- Suelo llano, salida, señales y brillo fijo ---------- */
-  function buildFlatGround() {
-    const [left, near, right, far] = boundsOf(420);
-    const CELL = map.id === 'neon' || map.id === 'puerto' ? 14 : 22;
-    const [y, color] = [map.ground ?? -0.5, map.id === 'puerto' ? '#46484f' : '#2c2d36'];
-    for (let x = left; x < right; x += CELL) {
-      for (let z = near; z < far; z += CELL) {
-        const [cx, cz] = [x + CELL / 2, z + CELL / 2];
-        const away = distanceToTrack(cx, cz);
-        const isWater = isOverWater(cx, cz) || (map.id === 'puerto' && away > 85);
-        const h = (hasFlatGround ? y : groundUnderStreet(cx, cz)) - (isWater ? 1.6 : map.id === 'puerto' ? 0.06 : 0);
-        world.quad([x, h, z + CELL], [x + CELL, h, z + CELL], [x + CELL, h, z], [x, h, z], color, isWater ? M.water : M.matte);
-      }
-    }
-  }
-  /** La calle sube y baja un poco: el suelo de alrededor queda siempre por debajo. */
+  /* ---------- Suelo, salida y señales ---------- */
   const lowest = Math.min(...samples.map(s => s.y));
-  const groundUnderStreet = () => lowest - 0.6;
-
-  function buildStartArch() {
-    const reach = halfWidth + 0.9;
-    for (const side of [-1, 1]) {
-      world.box(beside(2, side * reach, 0), 0.7, 7, 0.7, '#1b1c24', M.metal);
-      world.box(beside(1.6, side * reach, 0.3), 0.08, 6.6, 0.3, '#ff2d78', M.neon);
-      light(at(beside(0, side * (reach - 1), 4), 0, 0, 0), neonColor('#ff2d78'), 9, 14, 0);
+  function bigGround(color, material, y, isWater = isOverWater) {
+    const [left, near, right, far] = boundsOf(420);
+    const SIZE = 22;
+    for (let x = left; x < right; x += SIZE) {
+      for (let z = near; z < far; z += SIZE) {
+        const wet = isWater(x + SIZE / 2, z + SIZE / 2);
+        const h = y - (wet ? 1.6 : 0);
+        const corners = [[x, z + SIZE], [x + SIZE, z + SIZE], [x + SIZE, z], [x, z]];
+        ground.quad(...corners.map(([a, b]) => [a, h, b]), wet ? '#ffffff' : color, wet ? M.water : material, corners);
+      }
     }
-    world.box(beside(2, 0, 6.6), 0.9, 2.5, reach * 2 + 1, '#101118', M.metal);
-    panel(beside(1.5, 0, 6.7), Math.min(14.2, reach * 2), 2.25, 'start', { id: 3 });
-    for (const x of [-5, 0, 5]) light(at(beside(-1, x, 6), 0, 0, 0), [0.4, 0.85, 1], 6, 13);
+  }
+  function buildStart() {
+    both(side => {
+      ground.box(beside(2, side * (edge + 0.5), 0), 0.6, 7.2, 0.6, '#2a2a2e', M.painted);
+      ground.box(beside(1.66, side * (edge + 0.5), 0.3), 0.04, 6.4, 0.08, '#ff2d78', M.lamp);
+      light(at(beside(0, side * (edge - 0.6), 4), 0, 0, 0), linear('#ff2d78'), 40, { range: 15 });
+    });
+    ground.box(beside(2, 0, 6.7), 0.8, 2.4, edge * 2 + 1.6, '#232327', M.painted);
+    panel(beside(1.5, 0, 6.8, Math.PI), Math.min(14.2, edge * 2), 2.15, 'start');
+    for (const x of [-5, 0, 5]) light(at(beside(-1, x, 6), 0, 0, 0), COLD, 60, { range: 15, down: true });
   }
   function buildArrows() {
     for (const corner of track.corners) {
-      const count = clamp(Math.round((corner.end - corner.start) / 9), 2, 5);
+      const count = clamp(Math.round((corner.end - corner.start) / 8), 2, 5);
       for (let i = 0; i < count; i++) {
         const z = lerp(corner.start + 4, corner.end + 4, i / (count - 1));
-        const m = beside(z, -corner.side * (halfWidth + 1.1), 1, { heading: corner.side * 0.5 });
-        world.box(place(...at(m, 0.1, -1, 0), { heading: headingOf(m) }), 0.1, 1.2, 0.1, '#6b6e77', M.metal);
-        panel(m, 1.5, 1.5, corner.side > 0 ? 'arrowR' : 'arrowL', { id: 3 });
-        light(at(m, -1.3, 0.7, 0), [1, 0.5, 0.1], 1.6, 7);
+        if (track.zoneAt(z) === 'tunnel') continue;
+        const m = beside(z, -corner.side * (edge + 0.55), 1, Math.PI + corner.side * 0.5);
+        ground.box(shifted(m, -0.1, -1, 0), 0.08, 1.1, 0.08, '#7b7e87', M.zinc);
+        panel(m, 1.3, 1.3, corner.side > 0 ? 'arrowR' : 'arrowL', { color: [1, 0.5, 0.1], power: 5 });
       }
     }
   }
@@ -643,46 +570,11 @@ export function buildCity(track, regions) {
   /* ---------- Montaje ---------- */
   buildRoad();
   buildLamps();
-  buildStartArch();
+  buildStart();
   buildArrows();
-  const zones = new Set(map.zones.map(([, name]) => name));
-  const has = (...names) => names.some(name => zones.has(name));
-  if (has('street')) buildStreet();
-  if (has('highway')) buildHighway();
-  if (has('bridge')) buildBridge();
-  if (has('forest')) buildMountain();
-  if (has('shrine')) buildShrine();
-  if (has('village')) buildVillage();
-  if (has('docks')) buildDocks();
-  if (!has('forest')) buildFlatGround();
+  ({ neon: buildTokyo, londres: buildLondon, anillo: buildHighway, touge: buildMountain, puerto: buildDocks })[map.id]();
+  if (bridgeSamples.length) buildBridge();
+  if (map.id === 'neon' || map.id === 'londres') bigGround('#8b8984', M.asphalt, lowest - 0.25, () => false);
 
-  // cada vértice guarda la luz que le llega de las fijas: gratis al pintar, por muchas que haya
-  const cells = new Map();
-  for (const l of lights) {
-    const reach = Math.ceil(l.range / LIGHT_CELL);
-    const [cx, cz] = [Math.floor(l.p[0] / LIGHT_CELL), Math.floor(l.p[2] / LIGHT_CELL)];
-    for (let i = -reach; i <= reach; i++) {
-      for (let j = -reach; j <= reach; j++) {
-        const key = `${cx + i},${cz + j}`;
-        if (!cells.has(key)) cells.set(key, []);
-        cells.get(key).push(l);
-      }
-    }
-  }
-  function lightAt(p, n, material) {
-    const sum = [0, 0, 0];
-    if (material === M.neon) return sum;
-    for (const { p: q, color, range } of cells.get(`${Math.floor(p[0] / LIGHT_CELL)},${Math.floor(p[2] / LIGHT_CELL)}`) ?? []) {
-      const [dx, dy, dz] = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
-      const d2 = dx * dx + dy * dy + dz * dz;
-      if (d2 > range * range) continue;
-      const facing = n ? (dx * n[0] + dy * n[1] + dz * n[2]) / Math.sqrt(d2 + 0.01) : 1;
-      const wrapped = Math.max(0, facing * 0.75 + 0.25);
-      const fade = 1 - d2 / (range * range);
-      const amount = (wrapped * fade * fade) / (4 + d2 * 0.32);
-      for (let i = 0; i < 3; i++) sum[i] += color[i] * amount;
-    }
-    return sum;
-  }
-  return { world: world.build(lightAt), asphalt: asphalt.build(lightAt), halos, lampAt: p => lightAt(p, null, 0) };
+  return finish();
 }

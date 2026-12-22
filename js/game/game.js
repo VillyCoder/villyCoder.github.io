@@ -1,30 +1,31 @@
 // Dev Circuit: carreras callejeras de noche con motor propio en WebGL2, sin librerías.
 // Aquí se juntan las piezas: bucle, mandos, pantallas y la reacción a lo que pasa en la carrera.
 // La carrera está en sim.js (física), ai.js (rivales), rules.js (reglas) y track.js (circuito);
-// lo que se ve, en engine.js (motor), city.js (escenarios), carbody.js y livery.js (coches).
+// lo que se ve, en engine.js (motor), city.js y workshop.js (escenarios) y livery.js (pintura de los coches).
 import { CFG, RACERS } from './config.js';
-import { MAPS } from './tracks.js';
+import { GARAGE, MAPS } from './tracks.js';
 import { buildTrack } from './track.js';
 import { createSim } from './sim.js';
 import * as rules from './rules.js';
 import { TIERS, makeEngine } from './engine.js';
-import { SHAPES, WHEEL } from './carbody.js';
 import { makeCamera } from './camera.js';
 import { makeEffects } from './effects.js';
 import { makeHud } from './hud.js';
 import { makeAudio } from './audio.js';
-import { bindGarage } from './garage.js';
+import { bindGarage, mapDrawing } from './garage.js';
 import { gameHTML } from './markup.js';
 import { bestRun, loadSetup, saveBestRun } from './storage.js';
 import { loadRecords, recordsOf, submitUrl } from './records.js';
 import { decodeReplay, makeRecorder, playReplay, quantizeSteer } from './replay.js';
 import { place, transform } from './mesh.js';
+import { PARKING_SPOT } from './workshop.js';
 import { clamp, formatTime, lerp, reducedMotion } from './util.js';
 
+const LOADING_SECONDS = 0.9; // lo justo para leer el nombre del circuito
 const MIN_QUALITY = 0.4;
+const WHEEL_RADIUS = 0.335; // m
 const FINISH_SECONDS = 3.6;
 const MAX_CATCH_UP = 5; // pasos de simulación por fotograma como mucho
-const GARAGE_SPOT = 0.33; // m por metro de vuelta: dónde se aparca para lucir el coche
 
 const PINK = '#ff2d78';
 const CYAN = '#19e3ff';
@@ -36,16 +37,29 @@ const KEYS = {
   arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowdown: 'brake', s: 'brake',
   arrowup: 'nitro', w: 'nitro', shift: 'nitro', ' ': 'handbrake', v: 'lookBack',
 };
+const TIPS = [
+  'Pisa nitro justo antes del verde para una salida perfecta.',
+  'El freno de mano cruza el coche: el derrape llena el nitro.',
+  'Pégate a un rival para coger rebufo y sal disparado.',
+  'Rozar la valla no te para, pero te cuesta la carrera.',
+  'En curva cerrada, frena antes y suelta el freno al girar.',
+];
+const FONTS = 'https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;1,700;1,900&display=swap';
 const NO_CONTROLS = { left: false, right: false, brake: false, handbrake: false, nitro: false, lookBack: false, shift: 0, touchSteer: 0, touchId: null, touchStartX: 0 };
 
 async function loadFonts() {
+  const sheet = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: FONTS });
+  const isReady = new Promise(done => (sheet.onload = sheet.onerror = done));
+  document.head.append(sheet);
   try {
-    await Promise.all(['700 30px', '400 15px'].map(size => document.fonts.load(`${size} "Source Code Pro"`)));
+    await isReady;
+    await Promise.all(['italic 900 30px "Barlow Condensed"', 'italic 700 30px "Barlow Condensed"', '700 30px "Source Code Pro"'].map(font => document.fonts.load(font)));
   } catch {
-    // sin la fuente se usa la monoespaciada del sistema
+    // sin las fuentes se usan las del sistema
   }
 }
 /** Deja que el navegador pinte antes de un trabajo largo. */
+const wait = seconds => new Promise(done => setTimeout(done, seconds * 1000));
 const nextPaint = () => new Promise(done => requestAnimationFrame(() => setTimeout(done)));
 
 /** Monta el juego dentro de `root` y muestra la pantalla de título. */
@@ -65,7 +79,7 @@ export async function createGame(root) {
 
   let engine;
   try {
-    engine = makeEngine(canvas, tier);
+    engine = await makeEngine(canvas, tier, share => root.style.setProperty('--loaded', share.toFixed(3)));
   } catch (error) {
     root.innerHTML = poster;
     throw error;
@@ -77,6 +91,7 @@ export async function createGame(root) {
 
   /* ---------- Estado ---------- */
   const setup = loadSetup();
+  const garage = bindGarage(screens.garage, setup);
   let mode = 'title'; // title · garage · count · race · finish · result
   let track = null;
   let sim = null;
@@ -101,13 +116,13 @@ export async function createGame(root) {
   /** Aspecto con el que se pinta cada piloto. */
   const lookOf = r => (r.player ? { ...r, car: setup.car, color: setup.color, vinyl: setup.vinyl, led: setup.led, rim: setup.rim } : r);
 
-  function loadMap() {
-    if (track?.map.id === setup.map) return;
-    track = buildTrack(MAPS[setup.map]);
+  function loadMap(map) {
+    if (track?.map === map) return;
+    track = buildTrack(map);
     engine.loadTrack(track);
   }
-  function reset({ demo = false } = {}) {
-    loadMap();
+  function reset({ demo = false, map = MAPS[setup.map] } = {}) {
+    loadMap(map);
     const playerDef = { car: setup.car };
     // la contrarreloj usa siempre la misma semilla: así una repetición sale idéntica
     sim = createSim(track, isTimeTrial() && !demo
@@ -154,7 +169,7 @@ export async function createGame(root) {
     body.speed = speed;
     body.pitch += (push * 0.06 - body.pitch) * ease;
     body.roll += (-steer * 0.035 - slip * 0.05 - body.roll) * ease;
-    body.wheel += (speed * dt) / WHEEL.radius;
+    body.wheel += (speed * dt) / WHEEL_RADIUS;
     body.brake += (Number(Boolean(r.isBraking)) - body.brake) * Math.min(1, dt * 18);
     const rattle = reducedMotion ? 0 : Math.sin(clock * 57 + r.gridIndex * 2) * 0.004 * Math.min(1, speed / 30);
     const matrix = place(position[0], y + rattle, position[2], {
@@ -162,14 +177,13 @@ export async function createGame(root) {
       pitch: Math.atan(s.slope) * Math.cos(yaw + slip) + body.pitch,
       roll: Math.atan(s.bank) + body.roll,
     });
-    const shape = SHAPES[look.car];
+    const shape = engine.carData[look.car];
     const at = p => transform(matrix, p);
     const wheels = [[shape.front, -1], [shape.front, 1], [shape.rear, -1], [shape.rear, 1]].map(([along, side]) => {
       const p = at([along, 0, side * shape.track]);
       const lateral = x + (along * Math.sin(yaw + slip) + side * shape.track);
       return { p: [p[0], track.groundAt(z + along, clamp(lateral, -track.wallX, track.wallX)), p[2]], side: [-Math.sin(travel), Math.cos(travel)] };
     });
-    const [nose, tail] = [shape.body[0][0], shape.body.at(-1)[0]];
     return {
       racer: r,
       look,
@@ -178,9 +192,9 @@ export async function createGame(root) {
       heading,
       wheels,
       velocity: [Math.cos(travel) * speed, 0, Math.sin(travel) * speed],
-      exhausts: [-1, 1].map(side => at([tail - 0.1, 0.25, side * 0.5])),
-      headlights: [-1, 1].map(side => at([nose - 0.02, 0.57, side * 0.64])),
-      tails: [-1, 1].map(side => at([tail - 0.05, 0.75, side * 0.57])),
+      exhausts: shape.escapes.map(at),
+      headlights: shape.faros.map(at),
+      tails: shape.pilotos.map(at),
       lamp: engine.lampAt(position),
       wheelAngle: body.wheel % (Math.PI * 2),
       steer: clamp(steer * 0.38 - slip * 0.75, -0.6, 0.6),
@@ -381,7 +395,7 @@ export async function createGame(root) {
     const before = focus.before ?? focus;
     const smooth = { ...focus, z: before.z + track.gap(focus.z, before.z) * t };
     for (const key of ['x', 'y', 'yaw', 'slip']) smooth[key] = lerp(before[key], focus[key], t);
-    const view = camera.step({ sim, focus: smooth, mode: cameraMode, countdown, aspect: canvas.width / canvas.height, lookBack: input.lookBack, dt });
+    const view = camera.step({ sim, focus: smooth, mode: cameraMode, countdown, aspect: canvas.width / canvas.height, lookBack: input.lookBack, section: garage.section, dt });
     if (ghost && (mode === 'race' || mode === 'count')) cars.push(describe(ghost.sim.player, ghost.look, t, dt, true));
     // ni el propio coche desde el parachoques ni el rival que se mete dentro de la cámara
     const isInTheWay = c => (c === target ? view.isHidden : Math.hypot(...c.position.map((v, i) => v - view.eye[i])) < 3.3);
@@ -416,51 +430,56 @@ export async function createGame(root) {
     root.classList.toggle('is-racing', racing);
     if (!racing) hud.clear();
     hint.hidden = !(racing && isTouch && sim.time < 4);
-    const focusTarget = racing ? canvas : screens[name].querySelector('.btn--primary');
+    const focusTarget = racing ? canvas : screens[name].querySelector('[data-focus]');
     focusTarget.focus({ preventScroll: true });
   }
-  /** Construir una ciudad tarda medio segundo: se avisa antes de empezar. */
-  async function withLoading(work) {
+  /** Construir una ciudad tarda un rato: mientras, se enseña el circuito. */
+  async function withLoading(map, work) {
     const loading = $('[data-loading]');
-    const isNewMap = track?.map.id !== setup.map;
-    if (isNewMap) {
+    if (track?.map !== map && map !== GARAGE) {
+      $('[data-load-map]').innerHTML = mapDrawing(map.id);
+      $('[data-load-kanji]').textContent = map.kanji;
+      $('[data-load-name]').textContent = map.name;
+      $('[data-load-place]').textContent = map.place;
+      $('[data-load-tip]').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
       loading.hidden = false;
       await nextPaint();
+      await wait(LOADING_SECONDS);
     }
     work();
     loading.hidden = true;
   }
   function showTitle() {
-    if (mode !== 'title') reset({ demo: true });
-    mode = 'title';
-    show('title');
-  }
-  function parkInGarage() {
-    reset();
-    sim.player.z = track.length * GARAGE_SPOT;
-    sim.player.x = track.halfWidth * 0.2;
-    sim.player.y = track.groundAt(sim.player.z, sim.player.x);
+    withLoading(MAPS[setup.map], () => {
+      reset({ demo: true });
+      mode = 'title';
+      show('title');
+    });
   }
   function showGarage() {
     paused = false;
     audio.pause(false);
+    reset({ map: GARAGE });
+    Object.assign(sim.player, { z: PARKING_SPOT, x: 0, y: 0 });
     mode = 'garage';
-    parkInGarage();
-    paintGarage();
+    garage.paint();
     show('garage');
   }
   function startRace() {
-    reset();
-    if (isTimeTrial()) summonGhost();
-    recorder = makeRecorder();
-    mode = 'count';
-    countdown = CFG.countdown;
-    lastCount = 0;
-    nitroPressedAt = Infinity;
-    paused = false;
-    releaseControls();
-    audio.pause(false);
-    show(null);
+    paused = true; // nada se mueve hasta que el circuito esté montado
+    withLoading(MAPS[setup.map], () => {
+      reset();
+      if (isTimeTrial()) summonGhost();
+      recorder = makeRecorder();
+      mode = 'count';
+      countdown = CFG.countdown;
+      lastCount = 0;
+      nitroPressedAt = Infinity;
+      paused = false;
+      releaseControls();
+      audio.pause(false);
+      show(null);
+    });
   }
   function setPaused(value) {
     if (!isRacing() || paused === value) return;
@@ -533,7 +552,7 @@ export async function createGame(root) {
     const isFull = root.classList.toggle('is-full');
     if (isFull) root.requestFullscreen?.().catch(() => {});
     else if (document.fullscreenElement) document.exitFullscreen();
-    for (const button of root.querySelectorAll('[data-act=full]')) button.textContent = isFull ? 'Salir de pantalla completa' : 'Pantalla completa';
+    for (const button of root.querySelectorAll('[data-act=full]')) button.firstElementChild.textContent = isFull ? 'Salir de pantalla completa' : 'Pantalla completa';
   }
   document.addEventListener('fullscreenchange', () => {
     if (!document.fullscreenElement && root.classList.contains('is-full')) toggleFullscreen();
@@ -667,13 +686,15 @@ export async function createGame(root) {
   }
   new ResizeObserver(resize).observe(root);
 
+  /** Estado en texto, para las pruebas automáticas. */
+  window.render_game_to_text = () => {
+    const { player } = sim;
+    return JSON.stringify({ mode, paused, map: track.map.id, lap: player.lap, z: Math.round(player.z), speed: Math.round(player.speed * CFG.kmh), nitro: Number(player.nitro.toFixed(2)), time: Number(sim.time.toFixed(2)) });
+  };
+
   /* ---------- Arranque ---------- */
   resize();
   reset({ demo: true });
-  const LOOKS = ['color', 'vinyl', 'led', 'rim', 'level', 'gearbox', 'mode']; // no obligan a rehacer la escena
-  const paintGarage = bindGarage(screens.garage, setup, field => {
-    if (!LOOKS.includes(field)) withLoading(parkInGarage);
-  });
+  show('title');
   requestAnimationFrame(frame);
-  showTitle();
 }

@@ -5,20 +5,28 @@ import { MAPS } from './tracks.js';
 const REPOSITORY = 'https://github.com/VillyCoder/villyCoder.github.io';
 const MAX_URL = 7800; // GitHub rechaza direcciones más largas
 
+// lo que guarda la acción no siempre vuelve a publicar la web: por eso se lee antes del repositorio
+const SOURCES = ['https://raw.githubusercontent.com/VillyCoder/villyCoder.github.io/main/records.json', new URL('../../records.json', import.meta.url)];
+const PATIENCE = 2500; // ms
+
 let records = {};
 /** Descarga la tabla; si no hay conexión o aún no existe, se queda vacía. */
 export async function loadRecords() {
-  try {
-    const response = await fetch(new URL('../../records.json', import.meta.url), { cache: 'no-cache' });
-    if (response.ok) records = await response.json();
-  } catch {
-    // sin tabla: solo cuentan los tiempos de este navegador
+  for (const source of SOURCES) {
+    try {
+      const response = await fetch(source, { cache: 'no-cache', signal: AbortSignal.timeout(PATIENCE) });
+      if (!response.ok) continue;
+      records = await response.json();
+      return;
+    } catch {
+      // se prueba con la siguiente; sin tabla, solo cuentan los tiempos de este navegador
+    }
   }
 }
 /** Marcas de un circuito, de más rápida a más lenta. */
 export const recordsOf = mapId => records[mapId] ?? [];
 
-/** Página de GitHub con la marca ya escrita: solo falta pulsar «Create». Null si no cabe. */
+/** Página de GitHub con la marca ya escrita: solo falta pulsar «Create». Null si no cabe: haría falta cambiar de mando más de 3500 veces. */
 export function submitUrl(mapId, run) {
   const { car, gearbox, isPerfect, replay } = run;
   const body = [

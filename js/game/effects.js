@@ -143,6 +143,7 @@ export function makeEffects({ density = 1 } = {}) {
       const to = eye.map((v, axis) => v - p[axis]);
       return (to[0] * Math.cos(heading) + to[2] * Math.sin(heading)) / Math.hypot(...to);
     };
+    if (map.id === 'garaje') return; // aparcado y tan cerca, el resplandor taparía el coche
     for (const p of headlights) {
       const glare = clamp(facing(p) - 0.25, 0, 1) ** 1.5;
       // un poco hacia la cámara, para que la chapa no recorte el halo

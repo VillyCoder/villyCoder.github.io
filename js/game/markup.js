@@ -1,12 +1,20 @@
-// HTML del juego: los lienzos, los botones táctiles y las pantallas (título, garaje, pausa y resultado).
+// HTML del juego: los lienzos, los botones táctiles y las pantallas (título, garaje, carga, pausa y resultado).
 import { garageHTML } from './garage.js';
+
+const audioButtons = (className = 'game__chip') => `
+  <button type="button" class="${className}" data-act="sound" aria-pressed="false">Sonido: no</button>
+  <button type="button" class="${className}" data-act="music" aria-pressed="false">Música: no</button>`;
+/** Entrada de menú: placa inclinada con su número de orden. */
+const menuItem = (act, label, note = '', isMain = false) => `
+  <button type="button" class="menu__item${isMain ? ' menu__item--main' : ''}" data-act="${act}"${isMain ? ' data-focus' : ''}>
+    <b>${label}</b>${note && `<small>${note}</small>`}
+  </button>`;
 
 export const gameHTML = () => `
   <canvas class="game__canvas" data-scene role="img" tabindex="-1" aria-label="Carrera nocturna: VillyCoder contra ChatGPT, Claude, Gemini, DeepSeek y Grok"></canvas>
   <canvas class="game__canvas game__canvas--hud" data-hud aria-hidden="true"></canvas>
   <div class="game__bar" hidden>
-    <button type="button" class="game__chip" data-act="sound" aria-pressed="false">Sonido: no</button>
-    <button type="button" class="game__chip" data-act="music" aria-pressed="false">Música: no</button>
+    ${audioButtons()}
     <button type="button" class="game__chip" data-act="view">Cámara</button>
     <button type="button" class="game__chip" data-act="pause">Pausa</button>
   </div>
@@ -20,36 +28,48 @@ export const gameHTML = () => `
     <button type="button" class="game__btn game__btn--gear" data-act="down" aria-label="Bajar marcha">−</button>
   </div>
   <p class="game__hint" hidden>Arrastra el dedo para girar</p>
-  <p class="game__loading" data-loading hidden>Construyendo la ciudad…</p>
 
   <div class="game__screen game__screen--title" data-screen="title">
-    <p class="game__kanji" aria-hidden="true">夜走</p>
-    <h3 class="game__title">Dev Circuit</h3>
-    <p class="game__text">VillyCoder contra las IAs, de noche y sin permiso. Cuatro circuitos, seis coches y un motor gráfico escrito desde cero.</p>
-    <div class="game__toggles">
-      <button type="button" class="btn btn--primary" data-act="garage">Entrar al garaje</button>
-      <button type="button" class="btn btn--ghost" data-act="full">Pantalla completa</button>
+    <svg width="0" height="0" aria-hidden="true"><filter id="spray"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" result="grain"/><feDisplacementMap in="SourceGraphic" in2="grain" scale="7" result="edge"/><feColorMatrix in="grain" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -7 5"/><feComposite in="edge" operator="in"/></filter></svg>
+    <div class="logo">
+      <span class="logo__kanji" aria-hidden="true">夜走</span>
+      <h3 class="logo__name">Dev<em>Circuit</em></h3>
+      <p class="logo__tag">VillyCoder contra las IAs</p>
     </div>
-    <div class="game__toggles">
-      <button type="button" class="game__toggle" data-act="sound" aria-pressed="false">Sonido: no</button>
-      <button type="button" class="game__toggle" data-act="music" aria-pressed="false">Música: no</button>
+    <div class="menu">
+      ${menuItem('garage', 'Entrar al garaje', 'Coche, circuito y rivales', true)}
+      ${menuItem('full', 'Pantalla completa')}
     </div>
-    <ul class="game__keys">
-      <li><kbd>←</kbd><kbd>→</kbd> girar · <kbd>Espacio</kbd> freno de mano · <kbd>↑</kbd> nitro · <kbd>↓</kbd> freno</li>
-      <li><kbd>C</kbd> cámara · <kbd>V</kbd> mirar atrás · <kbd>E</kbd><kbd>Q</kbd> marchas · <kbd>F</kbd> pantalla · <kbd>P</kbd> pausa</li>
-      <li class="game__keys-touch">Acelera solo. Arrastra a la izquierda para girar y usa los botones de la derecha.</li>
-    </ul>
+    <div class="game__foot">
+      <ul class="game__keys">
+        <li><kbd>←</kbd><kbd>→</kbd> girar</li><li><kbd>↑</kbd> nitro</li><li><kbd>↓</kbd> freno</li><li><kbd>Espacio</kbd> derrapar</li>
+        <li><kbd>C</kbd> cámara</li><li><kbd>V</kbd> atrás</li><li><kbd>E</kbd><kbd>Q</kbd> marchas</li><li><kbd>P</kbd> pausa</li>
+        <li class="game__keys-touch">Acelera solo. Arrastra a la izquierda para girar y usa los botones de la derecha.</li>
+      </ul>
+      <div class="game__toggles">${audioButtons()}</div>
+    </div>
   </div>
 
   <div class="game__screen game__screen--garage" data-screen="garage" hidden>${garageHTML()}</div>
 
-  <div class="game__screen" data-screen="pause" hidden>
-    <h3 class="game__title">Pausa</h3>
-    <button type="button" class="btn btn--primary" data-act="resume">Seguir</button>
-    <div class="game__toggles">
-      <button type="button" class="btn btn--ghost" data-act="race">Reiniciar</button>
-      <button type="button" class="btn btn--ghost" data-act="garage">Salir al garaje</button>
+  <div class="game__screen load" data-loading hidden>
+    <span class="load__kanji" data-load-kanji aria-hidden="true"></span>
+    <div class="load__map" data-load-map></div>
+    <div class="load__text">
+      <small data-load-place></small>
+      <b data-load-name></b>
+      <p data-load-tip></p>
     </div>
+  </div>
+
+  <div class="game__screen game__screen--pause" data-screen="pause" hidden>
+    <h3 class="game__title">Pausa</h3>
+    <div class="menu">
+      ${menuItem('resume', 'Seguir', '', true)}
+      ${menuItem('race', 'Reiniciar carrera')}
+      ${menuItem('garage', 'Salir al garaje')}
+    </div>
+    <div class="game__toggles">${audioButtons()}</div>
   </div>
 
   <div class="game__screen game__screen--result" data-screen="result" hidden aria-live="polite">
@@ -58,11 +78,11 @@ export const gameHTML = () => `
     <ol class="game__table" data-table></ol>
     <p class="game__best" data-best-line></p>
     <p class="game__save" data-save hidden>
-      <a class="btn btn--primary" target="_blank" rel="noopener" data-save-link>Guardar mi tiempo en GitHub</a>
+      <a class="menu__item menu__item--main" target="_blank" rel="noopener" data-save-link><b>Guardar en GitHub</b></a>
       <small>Se abre un aviso ya escrito en tu cuenta. Al enviarlo, GitHub repite tu carrera para comprobarla y la apunta en la tabla.</small>
     </p>
-    <div class="game__toggles">
-      <button type="button" class="btn btn--ghost" data-act="garage">Garaje</button>
-      <button type="button" class="btn btn--primary" data-act="race">Otra vez</button>
+    <div class="menu menu--row">
+      ${menuItem('race', 'Otra vez', '', true)}
+      ${menuItem('garage', 'Garaje')}
     </div>
   </div>`;

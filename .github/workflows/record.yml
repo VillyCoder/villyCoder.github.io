@@ -1,0 +1,29 @@
+# Comprueba y apunta los récords que llegan como issue desde el juego.
+# El título, el cuerpo y el autor nunca se escriben aquí: el script los lee de GITHUB_EVENT_PATH.
+name: Apuntar récord
+on:
+  issues:
+    types: [opened]
+permissions:
+  contents: write
+  issues: write
+jobs:
+  apuntar:
+    if: startsWith(github.event.issue.title, '[récord]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # De una en una. GitHub guarda solo una en espera: si llegan tres a la vez, la de en medio se cancela
+    # y su issue queda abierta; se arregla con «Re-run jobs» en la pestaña Actions.
+    concurrency:
+      group: records
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: main # la última versión, no la de cuando se abrió la issue: otra marca ha podido entrar antes
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+      - run: node herramientas/apuntar-record.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

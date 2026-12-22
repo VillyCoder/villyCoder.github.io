@@ -3,12 +3,13 @@ import { CFG } from './config.js';
 import * as rules from './rules.js';
 import { clamp, formatTime, lerp } from './util.js';
 
-const FONT = '"Source Code Pro", monospace';
+const FONT = '"Barlow Condensed", "Arial Narrow", sans-serif';
+const FONT_SCALE = 1.22; // es una letra estrecha: a igual cuerpo se lee más pequeña
 const WHITE = '#f4f7ff';
 const DIM = 'rgba(244,247,255,.55)';
 const PANEL = 'rgba(6,7,14,.55)';
 const CYAN = '#19e3ff';
-const PINK = '#ff2d78';
+const LIME = '#c8ff2e';
 const AMBER = '#ffd23a';
 const SLANT = -0.16; // inclinación de números y paneles
 
@@ -18,17 +19,16 @@ export function makeHud(canvas) {
   let shownPosition = 0;
   let positionChangedAt = -9;
 
-  function text(value, x, y, size, color = WHITE, { align = 'left', weight = 700, slant = SLANT, glow = null } = {}) {
+  function text(value, x, y, size, color = WHITE, { align = 'left', weight = 900, slant = SLANT, glow = null, hasShadow = true } = {}) {
     ctx.save();
     ctx.translate(x, y);
-    ctx.transform(1, 0, slant, 1, 0, 0);
-    ctx.font = `${weight} ${size}px ${FONT}`;
+    ctx.font = `${slant ? 'italic ' : ''}${weight} ${size * FONT_SCALE}px ${FONT}`;
     ctx.textAlign = align;
     ctx.textBaseline = 'alphabetic';
     if (glow) {
       ctx.shadowColor = glow;
       ctx.shadowBlur = size * 0.4;
-    } else {
+    } else if (hasShadow) {
       ctx.shadowColor = 'rgba(0,0,0,.8)';
       ctx.shadowBlur = size * 0.14;
     }
@@ -135,7 +135,7 @@ export function makeHud(canvas) {
       const isPlayer = r === racers.find(q => q.player);
       ctx.beginPath();
       ctx.arc(x, y, size * (isPlayer ? 0.05 : 0.036), 0, 7);
-      ctx.fillStyle = isPlayer ? PINK : r.led ?? r.color;
+      ctx.fillStyle = isPlayer ? LIME : r.led ?? r.color;
       ctx.fill();
       ctx.lineWidth = size * 0.012;
       ctx.strokeStyle = isPlayer ? '#fff' : '#05060c';
@@ -152,16 +152,16 @@ export function makeHud(canvas) {
       ctx.save();
       ctx.translate(x, top);
       ctx.transform(1, 0, SLANT, 1, 0, 0);
-      ctx.fillStyle = isPlayer ? 'rgba(255,45,120,.5)' : PANEL;
+      ctx.fillStyle = isPlayer ? LIME : PANEL;
       ctx.fillRect(0, -17 * u, 208 * u, 22 * u);
       ctx.fillStyle = r.led ?? r.color;
       ctx.fillRect(0, -17 * u, 4 * u, 22 * u);
       ctx.restore();
-      text(`${i + 1}`, x + 13 * u, top, 14 * u, DIM);
-      text(r.name, x + 31 * u, top, 14 * u, WHITE);
+      text(`${i + 1}`, x + 13 * u, top, 14 * u, isPlayer ? '#0b0c0e' : DIM, { hasShadow: !isPlayer });
+      text(r.name, x + 31 * u, top, 14 * u, isPlayer ? '#0b0c0e' : WHITE, { hasShadow: !isPlayer });
       if (!isPlayer) {
         const gap = Math.round(rules.progress(r, trackLength) - mine);
-        text(r.finished ? 'META' : `${gap > 0 ? '+' : ''}${gap} m`, x + 200 * u, top, 12 * u, DIM, { align: 'right', weight: 400 });
+        text(r.finished ? 'META' : `${gap > 0 ? '+' : ''}${gap} m`, x + 200 * u, top, 12 * u, DIM, { align: 'right', weight: 700 });
       }
     });
   }
@@ -207,7 +207,7 @@ export function makeHud(canvas) {
       const count = Math.ceil(countdown);
       const t = 1 - (countdown - Math.floor(countdown));
       ctx.globalAlpha = clamp(1.6 - t * 1.4, 0, 1);
-      text(count, w / 2, h * 0.46, lerp(230, 150, Math.min(1, t * 3)) * u, WHITE, { align: 'center', glow: PINK });
+      text(count, w / 2, h * 0.46, lerp(230, 150, Math.min(1, t * 3)) * u, WHITE, { align: 'center', glow: LIME });
       ctx.globalAlpha = 1;
       // semáforo
       for (let i = 0; i < 3; i++) {
@@ -255,7 +255,7 @@ export function makeHud(canvas) {
         positionChangedAt = now;
       }
       const pop = 1 + 0.35 * Math.max(0, 1 - (now - positionChangedAt) * 4);
-      text(position, pad + 34 * u, pad + 52 * u, 66 * u * pop, WHITE, { align: 'center', glow: position === 1 ? AMBER : PINK });
+      text(position, pad + 34 * u, pad + 52 * u, 66 * u * pop, WHITE, { align: 'center', glow: position === 1 ? AMBER : LIME });
       text(`/${racers.length}`, pad + 60 * u, pad + 52 * u, 26 * u, DIM);
       if (!isTall) drawStandings(order, player, u, pad, pad + 86 * u, track.length);
     } else {

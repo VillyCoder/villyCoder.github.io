@@ -12,6 +12,17 @@ const VIEWS = {
   parachoques: { distance: -2.1, height: 0.56, look: 0.62 },
 };
 const NAMES = Object.keys(VIEWS);
+// planos del garaje según la sección abierta; `along` y `up`, el punto del coche al que se mira
+const SHOTS = {
+  car: { around: 2.5, distance: 6.1, lift: 1.05, along: 0, up: 0.42, fov: 0.8 },
+  map: { around: 2.9, distance: 8.6, lift: 2.3, along: 0, up: 0.5, fov: 0.9 },
+  race: { around: 3.0, distance: 6.6, lift: 0.7, along: 0, up: 0.6, fov: 0.8 },
+  color: { around: 2.05, distance: 5.9, lift: 1.5, along: 0, up: 0.4, fov: 0.8 },
+  vinyl: { around: 1.6, distance: 5.8, lift: 0.95, along: 0, up: 0.38, fov: 0.8 },
+  rim: { around: 1.95, distance: 2.5, lift: 0.5, along: 1.25, up: 0.2, fov: 0.8 },
+  led: { around: 0.72, distance: 5.6, lift: 0.42, along: 0, up: 0.4, fov: 0.8 },
+};
+const SHOT_KEYS = Object.keys(SHOTS.car);
 
 export function makeCamera() {
   let current = 0;
@@ -23,6 +34,7 @@ export function makeCamera() {
   let orbit = 0;
   let push = 0; // retroceso de la cámara al acelerar con nitro
   let wobbleTime = 0;
+  let shot = { ...SHOTS.car }; // plano del garaje, a medio camino hacia el que toca
 
   const angleTo = (from, to) => {
     const d = to - from;
@@ -30,7 +42,7 @@ export function makeCamera() {
   };
 
   /** `mode` es race, count, finish, menu o garage; `lookBack` mira hacia atrás mientras se mantiene. */
-  function step({ sim, focus, mode, countdown, aspect, lookBack, dt }) {
+  function step({ sim, focus, mode, section, countdown, aspect, lookBack, dt }) {
     const { track } = sim;
     const s = track.sampleAt(focus.z, {});
     const position = [s.x + s.rx * focus.x, focus.y, s.z + s.rz * focus.x];
@@ -56,8 +68,8 @@ export function makeCamera() {
     let distance = view.distance + (isOnboard ? 0 : push * 0.75 + speed * 0.35);
     let lift = view.height;
     let around = lookBack ? Math.PI : 0;
-    let aim = null;
     let lens = fov;
+    let aimUp = null; // altura a la que mira en el garaje
     if (mode === 'count') {
       const t = clamp((countdown - 0.5) / (CFG.countdown - 0.5), 0, 1);
       const ease = t * t * (3 - 2 * t);
@@ -74,12 +86,14 @@ export function makeCamera() {
       around = Math.sin(orbit) * 1.9 + 1.2;
       [distance, lift] = [6.6, 1.15];
     } else if (mode === 'garage') {
-      orbit += dt * 0.28 * motion;
-      around = 2.45 + Math.sin(orbit) * 0.9;
-      [distance, lift] = [5.9, 1.25];
-      lens = 0.86;
-      // el coche queda en el hueco que deja el panel
-      aim = aspect > 1.1 ? 1.15 : 0;
+      orbit += dt * 0.35 * motion;
+      for (const key of SHOT_KEYS) shot[key] += (SHOTS[section][key] - shot[key]) * Math.min(1, dt * 3.2);
+      around = shot.around + Math.sin(orbit) * 0.16;
+      ({ distance, lift } = shot);
+      // en vertical el coche tiene que caber a lo ancho y quedar por encima del menú
+      if (aspect < 1) distance *= 1.15;
+      aimUp = shot.up - (aspect < 1 ? 0.75 : 0);
+      lens = shot.fov;
     } else orbit = 0;
 
     const direction = heading + around;
@@ -96,12 +110,12 @@ export function makeCamera() {
     if (over > 0) eye = [eye[0] - nearest.rx * Math.sign(side) * over, eye[1], eye[2] - nearest.rz * Math.sign(side) * over];
     const ahead = isOrbiting ? 0 : 9;
     const slope = s.slope * Math.cos(around);
-    const target = [position[0] + dx * ahead, height + (isOrbiting ? 0.62 : view.look) + slope * ahead * 0.75, position[2] + dz * ahead];
-    if (aim) {
-      target[0] += -dz * aim;
-      target[2] += dx * aim;
-      eye[0] += -dz * aim;
-      eye[2] += dx * aim;
+    const target = [position[0] + dx * ahead, height + (aimUp ?? (isOrbiting ? 0.62 : view.look)) + slope * ahead * 0.75, position[2] + dz * ahead];
+    if (mode === 'garage') {
+      for (const point of [target, eye]) {
+        point[0] += Math.cos(heading) * shot.along;
+        point[2] += Math.sin(heading) * shot.along;
+      }
     }
     const verticalFov = Math.max(lens, 2 * Math.atan(Math.tan((MIN_HORIZONTAL_FOV + lens - BASE_FOV) / 2) / aspect));
     return {

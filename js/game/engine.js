@@ -1,31 +1,43 @@
 // Motor gráfico: pinta un circuito y sus coches con WebGL2 y nada más.
-// Orden de cada fotograma: espejo del entorno, mundo y coches, asfalto (que refleja lo anterior),
-// marcas y partículas, resplandor y revelado.
-import * as shaders from './shaders.js';
-import { IDENTITY, VERTEX_BYTES, invert, lookAt, multiply, perspective, place } from './mesh.js';
+// Orden de cada fotograma: espejo del entorno, sombras de los faros, profundidad y oclusión, mundo y coches,
+// asfalto (que refleja lo anterior), cristales, partículas, resplandor y revelado.
+import * as worldShaders from './glsl/world.js';
+import * as carShaders from './glsl/car.js';
+import * as imageShaders from './glsl/image.js';
+import { IDENTITY, MESH_VERTEX_BYTES, invert, lookAt, multiply, perspective, place } from './mesh.js';
+import { PIECE_VERTEX_BYTES, download, loadPack } from './pack.js';
+import { buildLightGrid, lampSampler } from './lights.js';
 import { buildCity } from './city.js';
+import { INSTANCE_FLOATS } from './stage.js';
+import { buildWorkshop } from './workshop.js';
 import { makeSigns } from './signs.js';
-import { buildCar, WHEEL } from './carbody.js';
-import { paintLivery } from './livery.js';
+import { paintLivery, paintPlate } from './livery.js';
 import { toRgb } from './util.js';
 
+const ASSETS = new URL('../../assets/juego/', import.meta.url);
+const DOWNLOAD_BYTES = 9_000_000; // para la barra de carga; aproximado
 const [NEAR, FAR] = [0.25, 1100];
 const MAX_CARS = 7; // seis pilotos y el fantasma
-const MIRROR_SIZE = 128;
 const BLOOM_LEVELS = 6;
 const SPRITE_FLOATS = 12; // posición y tamaño, color, movimiento y forma
 const MARK_FLOATS = 7;
+const REGIONS = 72; // recortes del atlas de rótulos que caben en el sombreador
+const BEAM_SIZE = 1024;
+const WHEEL_RADIUS = 0.335;
+// el orden es el de las capas que espera glsl/world.js
+const MATERIALS = ['hormigon', 'ladrillo', 'piedra', 'enlucido', 'azulejo', 'madera', 'metal_pintado', 'galvanizado', 'asfalto', 'acera', 'tierra', 'corteza', 'pizarra', 'adoquin', 'hierba'];
 
 /** Lo que cambia entre un ordenador y un móvil. */
 export const TIERS = {
-  pc: { samples: 4, reflectionSteps: 34, reflectionGrowth: 1.17, blurSamples: 9, lightCount: 7, skinScale: 2, maxPixels: 2_300_000, mirrorEvery: 1 },
-  movil: { samples: 2, reflectionSteps: 13, reflectionGrowth: 1.42, blurSamples: 4, lightCount: 3, skinScale: 1, maxPixels: 900_000, mirrorEvery: 2 },
+  pc: { samples: 4, lights: 12, reflectionSteps: 34, reflectionGrowth: 1.17, blurSamples: 9, occlusionSamples: 10, carLights: 7, skinScale: 2, materialSize: 1024, mirrorSize: 256, near: 95, far: 520, maxPixels: 2_300_000, mirrorEvery: 1, beamShadows: true },
+  movil: { samples: 2, lights: 4, reflectionSteps: 12, reflectionGrowth: 1.45, blurSamples: 4, occlusionSamples: 0, carLights: 3, skinScale: 1, materialSize: 512, mirrorSize: 128, near: 36, far: 260, maxPixels: 850_000, mirrorEvery: 2, beamShadows: false },
 };
 
 /** Color de pantalla a luz lineal. */
 const linear = hex => toRgb(hex).map(v => (v / 255) ** 2);
 
-export function makeEngine(canvas, tier) {
+/** Crea el motor. `onProgress` recibe de 0 a 1 mientras se descargan modelos y texturas. */
+export async function makeEngine(canvas, tier, onProgress = () => {}) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('Este navegador no tiene WebGL2');
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) {
@@ -36,11 +48,20 @@ export function makeEngine(canvas, tier) {
   /* ---------- Programas ---------- */
   const constants = Object.entries({
     CARS: MAX_CARS,
+    LIGHTS: tier.lights,
+    REGIONS,
+    OCCLUSION_SAMPLES: Math.max(1, tier.occlusionSamples),
+    EXPOSURE: '2.0',
     REFLECTION_STEPS: tier.reflectionSteps,
     REFLECTION_GROWTH: tier.reflectionGrowth.toFixed(3),
     BLUR_SAMPLES: tier.blurSamples,
+    ...(tier.beamShadows && { BEAM_SHADOWS: 1 }),
   }).map(([name, value]) => `#define ${name} ${value}\n`).join('');
 
+  const TEXTURE_KINDS = {
+    [gl.SAMPLER_2D]: gl.TEXTURE_2D, [gl.UNSIGNED_INT_SAMPLER_2D]: gl.TEXTURE_2D, [gl.SAMPLER_2D_SHADOW]: gl.TEXTURE_2D,
+    [gl.SAMPLER_CUBE]: gl.TEXTURE_CUBE_MAP, [gl.SAMPLER_2D_ARRAY]: gl.TEXTURE_2D_ARRAY,
+  };
   function compile(type, source) {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, source.replace('#version 300 es\n', `#version 300 es\n${constants}`));
@@ -63,7 +84,7 @@ export function makeEngine(canvas, tier) {
     let unit = 0;
     for (let i = 0; i < gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); i++) {
       const { name, type } = gl.getActiveUniform(program, i);
-      const isTexture = type === gl.SAMPLER_2D || type === gl.SAMPLER_CUBE;
+      const isTexture = type in TEXTURE_KINDS;
       uniforms[name.replace('[0]', '')] = { at: gl.getUniformLocation(program, name), type, unit: isTexture ? unit++ : -1 };
     }
     const setters = {
@@ -85,14 +106,24 @@ export function makeEngine(canvas, tier) {
             continue;
           }
           gl.activeTexture(gl.TEXTURE0 + uniform.unit);
-          gl.bindTexture(uniform.type === gl.SAMPLER_CUBE ? gl.TEXTURE_CUBE_MAP : gl.TEXTURE_2D, value);
+          gl.bindTexture(TEXTURE_KINDS[uniform.type], value);
           gl.uniform1i(uniform.at, uniform.unit);
         }
       },
     };
   }
   // se mandan todos a compilar antes de esperar por ninguno: así lo hacen en paralelo
-  const linking = Object.entries(shaders).map(([name, source]) => [name, link(source)]);
+  const linking = Object.entries({ ...worldShaders, ...carShaders, ...imageShaders }).map(([name, source]) => [name, link(source)]);
+
+  /* ---------- Descarga ---------- */
+  let received = 0;
+  const onBytes = bytes => onProgress(Math.min(1, (received += bytes) / DOWNLOAD_BYTES));
+  const loading = Promise.all([
+    loadPack(new URL('ciudad.pack', ASSETS), onBytes),
+    loadPack(new URL('coches.pack', ASSETS), onBytes),
+    ...MATERIALS.map(async name => (await download(new URL(`materiales/${name}.webp`, ASSETS), onBytes)).blob()),
+  ]);
+  const [cityPack, carPack, ...materialFiles] = await loading;
   const programs = Object.fromEntries(linking.map(([name, linked]) => [name, finish(linked)]));
 
   /* ---------- Texturas y lienzos intermedios ---------- */
@@ -114,6 +145,28 @@ export function makeEngine(canvas, tier) {
     if (anisotropy) gl.texParameterf(gl.TEXTURE_2D, anisotropy.TEXTURE_MAX_ANISOTROPY_EXT, 8);
     return texture;
   }
+  /** Lista de texturas de los materiales: cada fichero trae el color a la izquierda y el relieve a la derecha. */
+  async function makeMaterials() {
+    const size = tier.materialSize;
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, Math.log2(size) + 1, gl.RGBA8, size, size, MATERIALS.length * 2);
+    const halves = await Promise.all(materialFiles.flatMap(file => [0, 1].map(half =>
+      createImageBitmap(file, half * 1024, 0, 1024, 1024, { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' }))));
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
+    halves.forEach((image, layer) => {
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      image.close();
+    });
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    if (anisotropy) gl.texParameterf(gl.TEXTURE_2D_ARRAY, anisotropy.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    return texture;
+  }
+  const materials = await makeMaterials();
+  const white = makeTexture({ width: 1, height: 1, format: gl.RGBA8 });
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+
   function makeFramebuffer(attach) {
     const framebuffer = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
@@ -154,11 +207,18 @@ export function makeEngine(canvas, tier) {
       const framebuffer = makeFramebuffer(() => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color, 0));
       return { color, framebuffer, size };
     });
+    // oclusión a media resolución: cruda y suavizada
+    const occlusion = [0, 1].map(() => {
+      const size = [width, height].map(v => Math.max(2, v >> 1));
+      const color = makeTexture({ width: size[0], height: size[1], format: gl.RGBA8 });
+      const framebuffer = makeFramebuffer(() => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color, 0));
+      return { color, framebuffer, size };
+    });
     return {
-      width, height, scene, resolved, bloom,
+      width, height, scene, resolved, bloom, occlusion,
       free() {
         for (const buffer of [colorBuffer, depthBuffer]) gl.deleteRenderbuffer(buffer);
-        for (const { color, depth, framebuffer } of [...resolved, ...bloom]) {
+        for (const { color, depth, framebuffer } of [...resolved, ...bloom, ...occlusion]) {
           gl.deleteTexture(color);
           if (depth) gl.deleteTexture(depth);
           gl.deleteFramebuffer(framebuffer);
@@ -169,10 +229,10 @@ export function makeEngine(canvas, tier) {
   }
 
   // dos espejos del entorno: uno se usa mientras el otro se va pintando, una cara cada vez
-  const mirrorLevels = Math.log2(MIRROR_SIZE) + 1;
-  const mirrorDepth = makeRenderbuffer(gl.DEPTH_COMPONENT24, MIRROR_SIZE, MIRROR_SIZE, 0);
+  const mirrorLevels = Math.log2(tier.mirrorSize) + 1;
+  const mirrorDepth = makeRenderbuffer(gl.DEPTH_COMPONENT24, tier.mirrorSize, tier.mirrorSize, 0);
   const mirrors = [0, 1].map(() => {
-    const texture = makeTexture({ width: MIRROR_SIZE, height: MIRROR_SIZE, levels: mirrorLevels, target: gl.TEXTURE_CUBE_MAP });
+    const texture = makeTexture({ width: tier.mirrorSize, height: tier.mirrorSize, levels: mirrorLevels, target: gl.TEXTURE_CUBE_MAP });
     const faces = [0, 1, 2, 3, 4, 5].map(face =>
       makeFramebuffer(() => {
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + face, texture, 0);
@@ -181,6 +241,11 @@ export function makeEngine(canvas, tier) {
     );
     return { texture, faces };
   });
+  // sombras que echan los faros del jugador
+  const beamDepth = makeTexture({ width: BEAM_SIZE, height: BEAM_SIZE, format: gl.DEPTH_COMPONENT24 });
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+  const beamTarget = makeFramebuffer(() => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, beamDepth, 0));
+
   // hacia dónde mira cada cara del cubo y qué eje queda arriba
   const MIRROR_FACES = [
     [[1, 0, 0], [0, -1, 0]], [[-1, 0, 0], [0, -1, 0]], [[0, 1, 0], [0, 0, 1]],
@@ -190,32 +255,114 @@ export function makeEngine(canvas, tier) {
   let readyMirror = 0;
 
   /* ---------- Geometría ---------- */
+  const attribute = (i, size, type, isNormalized, stride, offset) => {
+    gl.enableVertexAttribArray(i);
+    gl.vertexAttribPointer(i, size, type, isNormalized, stride, offset);
+  };
+  /** Malla del circuito hecha al vuelo (mesh.js): suelo, vallas, túnel. No es una copia, va en su sitio. */
   function upload(mesh) {
     const array = gl.createVertexArray();
     const buffer = gl.createBuffer();
     gl.bindVertexArray(array);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, mesh.buffer, gl.STATIC_DRAW);
-    const attribute = (i, size, type, isNormalized, offset) => {
-      gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i, size, type, isNormalized, VERTEX_BYTES, offset);
-    };
-    attribute(0, 3, gl.FLOAT, false, 0);
-    attribute(1, 2, gl.FLOAT, false, 12);
-    attribute(2, 4, gl.BYTE, true, 20);
-    attribute(3, 4, gl.UNSIGNED_BYTE, true, 24);
-    attribute(4, 4, gl.UNSIGNED_BYTE, true, 28);
+    const stride = MESH_VERTEX_BYTES;
+    attribute(0, 3, gl.FLOAT, false, stride, 0);
+    attribute(1, 1, gl.UNSIGNED_SHORT, false, stride, 12);
+    attribute(2, 3, gl.BYTE, true, stride, 16);
+    attribute(3, 1, gl.UNSIGNED_BYTE, true, stride, 19);
+    attribute(4, 2, gl.FLOAT, false, stride, 20);
+    attribute(5, 3, gl.UNSIGNED_BYTE, true, stride, 28);
     gl.bindVertexArray(null);
     return {
       array,
       chunks: mesh.chunks,
-      count: mesh.count,
       free() {
         gl.deleteVertexArray(array);
         gl.deleteBuffer(buffer);
       },
     };
   }
+  /** Sube un .pack y deja cada pieza lista para pintarse. */
+  function uploadPack({ pieces, body }) {
+    const [vertices, indices] = [gl.createBuffer(), gl.createBuffer()];
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
+    gl.bufferData(gl.ARRAY_BUFFER, body, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, body, gl.STATIC_DRAW);
+    return Object.fromEntries(Object.entries(pieces).map(([name, piece]) => {
+      const array = gl.createVertexArray();
+      gl.bindVertexArray(array);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+      const [stride, start] = [PIECE_VERTEX_BYTES, piece.vertices];
+      attribute(0, 3, gl.SHORT, false, stride, start);
+      attribute(1, 1, gl.UNSIGNED_SHORT, false, stride, start + 6);
+      attribute(2, 3, gl.BYTE, true, stride, start + 8);
+      attribute(3, 1, gl.UNSIGNED_BYTE, true, stride, start + 11);
+      attribute(4, 2, gl.FLOAT, false, stride, start + 12);
+      attribute(5, 3, gl.UNSIGNED_BYTE, true, stride, start + 20);
+      gl.bindVertexArray(null);
+      return [name, { ...piece, array }];
+    }));
+  }
+  const cityPieces = uploadPack(cityPack);
+  const carPieces = uploadPack(carPack);
+
+  /** Copias visibles desde una cámara: se eligen cada fotograma y se mandan juntas. */
+  function makeCrowd() {
+    const buffer = gl.createBuffer();
+    let data = new Float32Array(INSTANCE_FLOATS * 4096);
+    let draws = [];
+    return {
+      /** Junta las copias de las casillas que ve `frustum`; las de más allá de `near` van con menos detalle. */
+      gather(frustum, eye, near, far) {
+        const groups = new Map();
+        let total = 0;
+        for (const cell of stage.cells) {
+          const [x, y, z] = cell.center;
+          const distance = Math.hypot(x - eye[0], y - eye[1], z - eye[2]) - cell.radius;
+          if (distance > far || !frustum.every(([a, b, c, d]) => a * x + b * y + c * z + d > -cell.radius)) continue;
+          for (const { name, items } of cell.groups) {
+            const key = distance > near && cityPieces[`${name}_lejos`] ? `${name}_lejos` : name;
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(items);
+            total += items.length;
+          }
+        }
+        if (total > data.length) data = new Float32Array(total * 1.5);
+        draws = [];
+        let offset = 0;
+        for (const [name, lists] of groups) {
+          const start = offset;
+          for (const items of lists) {
+            data.set(items, offset);
+            offset += items.length;
+          }
+          draws.push({ piece: cityPieces[name], start: start * 4, count: (offset - start) / INSTANCE_FLOATS });
+        }
+        gl.bindVertexArray(null);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, offset), gl.STREAM_DRAW);
+      },
+      draw(program) {
+        for (const { piece, start, count } of draws) {
+          gl.bindVertexArray(piece.array);
+          gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+          for (let i = 0; i < 3; i++) {
+            attribute(6 + i, 4, gl.FLOAT, false, INSTANCE_FLOATS * 4, start + i * 16);
+            gl.vertexAttribDivisor(6 + i, 1);
+          }
+          program.set({ uScale: piece.scale });
+          gl.drawElementsInstanced(gl.TRIANGLES, piece.count, gl.UNSIGNED_INT, piece.indices, count);
+        }
+      },
+      get size() { return draws.reduce((sum, d) => sum + (d.piece.count / 3) * d.count, 0); },
+    };
+  }
+  const [crowd, mirrorCrowd, beamCrowd] = [makeCrowd(), makeCrowd(), makeCrowd()];
+
   function makeStream(floats, attributes, divisor) {
     const array = gl.createVertexArray();
     const buffer = gl.createBuffer();
@@ -250,8 +397,13 @@ export function makeEngine(canvas, tier) {
       return plane.map(v => v / size);
     });
   }
-  function drawChunks(mesh, frustum) {
+  function drawChunks(mesh, frustum, program) {
     gl.bindVertexArray(mesh.array);
+    // la malla no es una copia: sin mover, sin tinte y sin rótulo
+    gl.vertexAttrib4f(6, 0, 0, 0, 0);
+    gl.vertexAttrib4f(7, 1, 1, 1, 0);
+    gl.vertexAttrib4f(8, 0, 0, 1, 0);
+    program.set({ uScale: 1 });
     for (const { start, count, center: [x, y, z], radius } of mesh.chunks) {
       if (frustum.every(([a, b, c, d]) => a * x + b * y + c * z + d > -radius)) gl.drawArrays(gl.TRIANGLES, start, count);
     }
@@ -263,113 +415,121 @@ export function makeEngine(canvas, tier) {
 
   /* ---------- Circuito ---------- */
   let stage = null;
+  function dataTexture(format, kind, type, width, height, data) {
+    const texture = makeTexture({ width, height, format, filter: gl.NEAREST });
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, kind, type, data);
+    return texture;
+  }
   function loadTrack(track) {
     if (stage) {
-      stage.world.free();
+      stage.ground.free();
       stage.asphalt.free();
-      gl.deleteTexture(stage.signs);
+      for (const texture of [stage.signs, stage.lights, stage.grid]) gl.deleteTexture(texture);
     }
     const { map } = track;
     const { canvas: atlas, regions } = makeSigns(map);
-    const city = buildCity(track, regions);
-    const halos = new Float32Array(city.halos.flatMap(({ p, color, size }) => [...p, size, ...color.map(v => v * 0.5), 0, 0, 0, 0, 1]));
+    const names = Object.keys(regions);
+    const build = map.id === 'garaje' ? buildWorkshop : buildCity;
+    const city = build(track, { data: cityPack.data, has: name => name in cityPieces, regions, signOf: name => names.indexOf(name) + 1 });
+    const halos = new Float32Array(city.halos.flatMap(({ p, color, size }) => [...p, size, ...color.map(v => v * 0.3), 0, 0, 0, 0, 1]));
     haloStream.fill(halos, gl.STATIC_DRAW);
+    const grid = buildLightGrid(city.lights, tier.lights);
+    const cuts = new Float32Array(REGIONS * 4);
+    names.forEach((name, i) => cuts.set(regions[name], i * 4));
     stage = {
       map,
-      world: upload(city.world),
+      cells: city.cells,
+      ground: upload(city.ground),
       asphalt: upload(city.asphalt),
       signs: textureFrom(atlas),
+      lights: dataTexture(gl.RGBA32F, gl.RGBA, gl.FLOAT, grid.width, grid.height, grid.data),
+      grid: dataTexture(gl.RGBA16UI, gl.RGBA_INTEGER, gl.UNSIGNED_SHORT, (grid.columns * tier.lights) / 4, grid.rows, grid.grid),
+      gridArea: grid.area,
       haloCount: city.halos.length,
-      lampAt: city.lampAt,
-      halfWidth: track.halfWidth,
+      lampAt: lampSampler(city.lights),
+      cuts,
       sky: map.sky.flatMap(linear),
       haze: [...linear(map.haze), map.fogDensity],
-      ambient: linear(map.ambient).map(v => v * 2.2),
-      // pintura del suelo: 0 calle, 0.3 autopista (tres carriles), 1 montaña (doble línea ámbar)
-      style: map.id === 'touge' ? 1 : map.id === 'anillo' ? 0 : 0.3,
+      ambient: linear(map.ambient),
+      marks: [track.halfWidth, { anillo: 0, touge: 1, londres: 1.7, garaje: 3 }[map.id] ?? 0.5, map.rain, 0],
     };
   }
 
   /* ---------- Coches ---------- */
-  const bodies = {};
-  const skins = new Map(); // aspecto → texturas
-  const wheelMesh = upload(buildCar.wheel().build());
-
-  function bodyOf(car) {
-    if (!bodies[car]) {
-      const { mesh, shape } = buildCar(car);
-      bodies[car] = { mesh: upload(mesh.build()), shape };
-    }
-    return bodies[car];
-  }
+  const skins = new Map(); // aspecto → textura
+  const plates = new Map();
   function skinOf(look, scale) {
     const key = [look.car, look.color, look.accent, look.vinyl, look.number, look.name, scale].join();
-    if (!skins.has(key)) {
-      const { paint, mask } = paintLivery(look, bodyOf(look.car).shape, scale);
-      skins.set(key, { paint: textureFrom(paint), mask: textureFrom(mask) });
-    }
+    if (!skins.has(key)) skins.set(key, textureFrom(paintLivery(look, carPack.data[look.car], scale)));
     // el garaje genera muchas pinturas: se guardan las últimas
     if (skins.size > 16) {
-      const [oldest, { paint, mask }] = skins.entries().next().value;
-      gl.deleteTexture(paint);
-      gl.deleteTexture(mask);
+      const [oldest, texture] = skins.entries().next().value;
+      gl.deleteTexture(texture);
       skins.delete(oldest);
     }
     return skins.get(key);
   }
-
-  /** Pinta un coche: carrocería y cuatro ruedas. `view` lleva lo común a todos. */
-  function drawCar({ look, matrix, lamp, brake = 0, flame = 0, ghost = 0, wheelAngle = 0, steer = 0 }, view) {
-    const { mesh, shape } = bodyOf(look.car);
-    const skin = skinOf(look, look.player ? tier.skinScale : 1);
+  function plateOf(look) {
+    if (!plates.has(look.id)) plates.set(look.id, textureFrom(paintPlate(look)));
+    return plates.get(look.id);
+  }
+  /** Las piezas de un coche y dónde va cada una. */
+  function partsOf({ look, matrix, wheelAngle = 0, steer = 0 }, isFar) {
+    const { front, rear, track } = carPack.data[look.car];
+    const piece = name => carPieces[`${look.car}${name}`];
+    const parts = [{ piece: isFar ? piece('_lejos') : piece(''), matrix }];
+    for (const x of [front, rear]) {
+      for (const side of [-1, 1]) {
+        // la cara buena de la rueda mira a la derecha: la izquierda va girada
+        const hub = multiply(matrix, place(x, WHEEL_RADIUS, side * track, { heading: (x === front ? steer : 0) + (side < 0 ? Math.PI : 0), roll: 0.03 }));
+        parts.push({ piece: piece(isFar ? '_rueda_lejos' : '_rueda'), matrix: multiply(hub, place(0, 0, 0, { pitch: -wheelAngle * side })) });
+        if (!isFar) parts.push({ piece: piece('_pinza'), matrix: hub });
+      }
+    }
+    return parts;
+  }
+  function drawPart(program, { piece, matrix }) {
+    program.set({ uModel: matrix, uScale: piece.scale });
+    gl.bindVertexArray(piece.array);
+    gl.drawElements(gl.TRIANGLES, piece.count, gl.UNSIGNED_INT, piece.indices);
+  }
+  function dressCar({ look, brake = 0, flame = 0, ghost = 0, order = -1 }, view) {
     const { car } = programs;
     car.use();
     car.set({
       ...view,
-      uModel: matrix,
-      uSkin: skin.paint,
-      uMask: skin.mask,
-      uLed: toRgb(look.led).map(v => v / 255),
-      uPaint: toRgb(look.color).map(v => v / 255),
-      uRim: toRgb(look.rim).map(v => v / 255),
-      uLamp: lamp,
-      uArches: [shape.front, shape.rear, WHEEL.arch, shape.inner],
+      uSkin: skinOf(look, look.player ? tier.skinScale : 1),
+      uPlate: plateOf(look),
+      uLed: linear(look.led),
+      uPaint: linear(look.color),
+      uRim: linear(look.rim),
       uBrake: brake,
       uFlame: flame,
       uGhost: ghost,
+      uSelf: order,
     });
-    gl.bindVertexArray(mesh.array);
-    gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
-    gl.bindVertexArray(wheelMesh.array);
-    for (const x of [shape.front, shape.rear]) {
-      for (const side of [-1, 1]) {
-        const turn = x === shape.front ? steer : 0;
-        const hub = place(x, WHEEL.radius, side * shape.track, { heading: turn + (side < 0 ? Math.PI : 0) });
-        // girar sobre su eje: en local, la rueda rueda alrededor de z
-        const spin = place(0, 0, 0, { pitch: -wheelAngle * side });
-        car.set({ uModel: multiply(matrix, multiply(hub, spin)) });
-        gl.drawArrays(gl.TRIANGLES, 0, wheelMesh.count);
-      }
-    }
+    return car;
   }
 
   /* ---------- Fotograma ---------- */
   let previousCamera = null;
 
-  function drawWorld(camera, frustum, common, lights) {
+  function drawWorld(camera, frustum, view, people) {
     const { world } = programs;
     world.use();
-    world.set({ ...common, ...lights, uCamera: camera, uModel: IDENTITY, uSigns: stage.signs });
-    drawChunks(stage.world, frustum);
+    world.set({ ...view, uCamera: camera });
+    drawChunks(stage.ground, frustum, world);
+    people.draw(world);
   }
-  function drawSky(right, up, forward, common) {
+  function drawSky(right, up, forward, view) {
     programs.sky.use();
-    programs.sky.set({ ...common, uRight: right, uUp: up, uForward: forward });
+    programs.sky.set({ ...view, uRight: right, uUp: up, uForward: forward });
     drawFullscreen();
   }
 
   /** Repinta una cara del espejo que rodea al jugador. */
-  function updateMirror(eye, common, lights) {
+  function updateMirror(eye, view) {
     const face = mirrorFace;
     mirrorFace = (mirrorFace + 1) % 6;
     const next = mirrors[1 - readyMirror];
@@ -377,18 +537,19 @@ export function makeEngine(canvas, tier) {
     // lookAt no sirve aquí porque también hay que mirar en vertical
     const right = [forward[1] * up[2] - forward[2] * up[1], forward[2] * up[0] - forward[0] * up[2], forward[0] * up[1] - forward[1] * up[0]];
     const along = v => -(v[0] * eye[0] + v[1] * eye[1] + v[2] * eye[2]);
-    const view = new Float32Array([
+    const looking = new Float32Array([
       right[0], up[0], -forward[0], 0, right[1], up[1], -forward[1], 0, right[2], up[2], -forward[2], 0,
       along(right), along(up), -along(forward), 1,
     ]);
-    const camera = multiply(perspective(Math.PI / 2, 1, 0.5, 400), view);
+    const camera = multiply(perspective(Math.PI / 2, 1, 0.5, 400), looking);
     gl.bindFramebuffer(gl.FRAMEBUFFER, next.faces[face]);
-    gl.viewport(0, 0, MIRROR_SIZE, MIRROR_SIZE);
+    gl.viewport(0, 0, tier.mirrorSize, tier.mirrorSize);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    const settings = { ...common, uEye: eye, uMirror: mirrors[readyMirror].texture };
+    const settings = { ...view, uEye: eye, uMirror: mirrors[readyMirror].texture, uOcclusion: white, uCarCount: 0, uLightLimit: 4 };
     const frustum = frustumOf(camera);
-    drawWorld(camera, frustum, settings, { ...lights, uLightCount: 0 });
-    drawChunks(stage.asphalt, frustum);
+    mirrorCrowd.gather(frustum, eye, 14, 180);
+    drawWorld(camera, frustum, settings, mirrorCrowd);
+    drawChunks(stage.asphalt, frustum, programs.world);
     drawSky(right, up, forward, settings);
     if (mirrorFace) return;
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, next.texture);
@@ -396,12 +557,57 @@ export function makeEngine(canvas, tier) {
     readyMirror = 1 - readyMirror;
   }
 
+  /** Profundidad vista desde los faros del jugador: lo que tapan queda en sombra. */
+  function updateBeam(player, cars) {
+    const [x, y, z] = player.position;
+    const [c, s] = [Math.cos(player.heading), Math.sin(player.heading)];
+    const eye = [x + c * 2.15, y + 0.62, z + s * 2.15];
+    const camera = multiply(perspective(0.95, 1.7, 0.4, 75), lookAt(eye, [eye[0] + c * 10, eye[1] - 0.25, eye[2] + s * 10]));
+    const frustum = frustumOf(camera);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, beamTarget);
+    gl.viewport(0, 0, BEAM_SIZE, BEAM_SIZE);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    beamCrowd.gather(frustum, eye, 30, 75);
+    drawDepth(camera, frustum, beamCrowd, cars.filter(other => other !== player), true);
+    return camera;
+  }
+  function drawDepth(camera, frustum, people, cars, isFar) {
+    const { depth, carDepth } = programs;
+    gl.colorMask(false, false, false, false);
+    depth.use();
+    depth.set({ uCamera: camera });
+    if (!isFar) drawChunks(stage.asphalt, frustum, depth);
+    drawChunks(stage.ground, frustum, depth);
+    people.draw(depth);
+    carDepth.use();
+    carDepth.set({ uCamera: camera });
+    for (const c of cars) if (!c.ghost) for (const part of isFar ? partsOf(c, true) : c.parts) drawPart(carDepth, part);
+    gl.colorMask(true, true, true, true);
+  }
+  /** Oscurece rincones y juntas a partir de la profundidad de la escena. */
+  function updateOcclusion(view, aspect) {
+    const [raw, smooth] = targets.occlusion;
+    gl.disable(gl.DEPTH_TEST);
+    gl.viewport(0, 0, ...raw.size);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, raw.framebuffer);
+    const tangent = Math.tan(view.fov / 2);
+    programs.occlusion.use();
+    programs.occlusion.set({ uDepth: targets.resolved[0].depth, uView: [tangent * aspect, tangent, NEAR, FAR] });
+    drawFullscreen();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, smooth.framebuffer);
+    programs.soften.use();
+    programs.soften.set({ uImage: raw.color, uPixel: raw.size.map(v => 1 / v) });
+    drawFullscreen();
+    gl.enable(gl.DEPTH_TEST);
+    return smooth.color;
+  }
+
   /** Copia lo pintado hasta ahora a una textura que se pueda leer. */
-  function resolve({ framebuffer, color }, withMips) {
+  function resolve({ framebuffer, color }, { withMips = false, buffers = gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT } = {}) {
     const { width, height, scene } = targets;
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, scene);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, framebuffer);
-    gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, buffers, gl.NEAREST);
     if (!withMips) return;
     gl.bindTexture(gl.TEXTURE_2D, color);
     gl.generateMipmap(gl.TEXTURE_2D);
@@ -415,7 +621,7 @@ export function makeEngine(canvas, tier) {
     bloom.forEach((level, i) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, level.framebuffer);
       gl.viewport(0, 0, ...level.size);
-      programs.shrink.set({ uImage: source.color, uPixel: source.size.map(v => 1 / v), uThreshold: i ? 0 : 0.7 });
+      programs.shrink.set({ uImage: source.color, uPixel: source.size.map(v => 1 / v), uThreshold: i ? 0 : 1 });
       drawFullscreen();
       source = level;
     });
@@ -451,19 +657,13 @@ export function makeEngine(canvas, tier) {
     const forward = [-looking[2], -looking[6], -looking[10]];
     const { map } = stage;
 
-    // luces de los coches, de más cerca a más lejos por si no caben todas
-    const distance = c => (c.position[0] - view.eye[0]) ** 2 + (c.position[2] - view.eye[2]) ** 2;
-    const lit = cars.filter(c => !c.ghost).sort((a, b) => distance(a) - distance(b)).slice(0, tier.lightCount);
+    // el jugador va el primero (sus faros echan sombra) y luego los demás de cerca a lejos
+    const distance = c => Math.hypot(c.position[0] - view.eye[0], c.position[2] - view.eye[2]);
+    const lit = cars.filter(c => !c.ghost).sort((a, b) => Number(Boolean(b.look.player)) - Number(Boolean(a.look.player)) || distance(a) - distance(b)).slice(0, tier.carLights);
     const pack = (size, get) => {
       const data = new Float32Array(MAX_CARS * size);
       lit.forEach((c, i) => data.set(get(c), i * size));
       return data;
-    };
-    const lights = {
-      uLightCount: lit.length,
-      uCarPlace: pack(4, c => [...c.position, c.heading]),
-      uCarGlow: pack(4, c => [...linear(c.look.led), c.brake]),
-      uCarFlame: pack(1, c => [c.flame]),
     };
     const common = {
       uTime: time,
@@ -471,43 +671,79 @@ export function makeEngine(canvas, tier) {
       uAmbient: stage.ambient,
       uHaze: stage.haze,
       uWet: map.wet,
+      uMoon: map.moon ?? 0,
       uSky: stage.sky,
       uSkyOptions: [map.skyline, map.moon ?? 0, time, view.eye[1]],
       uPlanes: [NEAR, FAR],
+      uPixel: [1 / width, 1 / height],
+      uSigns: stage.signs,
+      uRegions: stage.cuts,
+      uMaterials: materials,
+      uLights: stage.lights,
+      uGrid: stage.grid,
+      uGridArea: stage.gridArea,
+      uLightLimit: tier.lights,
+      uCarCount: lit.length,
+      uCarPlace: pack(4, c => [...c.position, c.heading]),
+      uCarGlow: pack(4, c => [...linear(c.look.led), c.brake]),
+      uCarFlame: pack(1, c => [c.flame]),
+      uLampPower: 1,
+      uSelf: -1,
+      uBeam: IDENTITY,
+      uBeamDepth: beamDepth,
+      uOcclusion: white,
     };
 
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
-    if (Math.floor(time * 60) % tier.mirrorEvery === 0) updateMirror(mirrorAt, common, lights);
+    if (Math.floor(time * 60) % tier.mirrorEvery === 0) updateMirror(mirrorAt, common);
     common.uMirror = mirrors[readyMirror].texture;
+    if (tier.beamShadows && lit.length) common.uBeam = updateBeam(lit[0], cars);
 
+    for (const c of cars) {
+      c.order = lit.indexOf(c);
+      c.isFar = distance(c) > 26;
+      c.parts = partsOf(c, c.isFar);
+    }
+    crowd.gather(frustum, view.eye, tier.near, tier.far);
+    const [before, final] = targets.resolved;
     gl.bindFramebuffer(gl.FRAMEBUFFER, targets.scene);
     gl.viewport(0, 0, width, height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    for (const c of cars) drawCar(c, { ...common, uCamera: camera });
-    drawWorld(camera, frustum, common, lights);
+    drawDepth(camera, frustum, crowd, cars, false);
+    if (tier.occlusionSamples) {
+      resolve(before, { buffers: gl.DEPTH_BUFFER_BIT });
+      common.uOcclusion = updateOcclusion(view, width / height);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, targets.scene);
+      gl.viewport(0, 0, width, height);
+    }
+
+    for (const c of cars) {
+      const program = dressCar(c, { ...common, uCamera: camera });
+      for (const part of c.parts) drawPart(program, part);
+    }
+    drawWorld(camera, frustum, common, crowd);
     const wide = Math.tan(view.fov / 2);
     drawSky(right.map(v => (v * wide * width) / height), up.map(v => v * wide), forward, common);
-    const [before, final] = targets.resolved;
-    resolve(before, true);
+    resolve(before, { withMips: true });
 
     // el asfalto va aparte porque refleja todo lo anterior
     gl.bindFramebuffer(gl.FRAMEBUFFER, targets.scene);
     programs.road.use();
-    programs.road.set({
-      ...common, ...lights,
-      uCamera: camera,
-      uModel: IDENTITY,
-      uScene: before.color,
-      uDepth: before.depth,
-      uRain: map.rain,
-      uHalfWidth: stage.halfWidth,
-      uStyle: stage.style,
-    });
-    drawChunks(stage.asphalt, frustum);
+    programs.road.set({ ...common, uCamera: camera, uScene: before.color, uDepth: before.depth, uMarks: stage.marks });
+    drawChunks(stage.asphalt, frustum, programs.road);
 
+    // cristales: dejan ver el interior y reflejan la calle
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.depthMask(false);
+    for (const c of cars) {
+      if (c.isFar || c.ghost) continue;
+      drawPart(dressCar(c, { ...common, uCamera: camera }), { piece: carPieces[`${c.look.car}_cristal`], matrix: c.matrix });
+    }
+    gl.depthMask(true);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     gl.depthMask(false);
@@ -518,7 +754,7 @@ export function makeEngine(canvas, tier) {
       gl.bindVertexArray(markStream.array);
       gl.drawArrays(gl.TRIANGLES, 0, marks.count);
     }
-    resolve(final, false);
+    resolve(final);
     gl.bindFramebuffer(gl.FRAMEBUFFER, targets.scene);
     programs.sprite.use();
     programs.sprite.set({ ...common, uCamera: camera, uRight: right, uUp: up, uDepth: final.depth, uPixel: [1 / width, 1 / height] });
@@ -531,7 +767,7 @@ export function makeEngine(canvas, tier) {
     }
     gl.depthMask(true);
     gl.disable(gl.BLEND);
-    resolve(final, false);
+    resolve(final);
 
     gl.disable(gl.DEPTH_TEST);
     drawBloom(final.color);
@@ -545,6 +781,7 @@ export function makeEngine(canvas, tier) {
       uReproject: multiply(previousCamera ?? camera, invert(camera)),
       uLens: [previousCamera ? lens.blur : 0, lens.aberration, time % 100, lens.nitro],
       uTint: tint,
+      uPixel: [1 / width, 1 / height],
     });
     drawFullscreen();
     previousCamera = camera;
@@ -563,5 +800,5 @@ export function makeEngine(canvas, tier) {
       distance: w,
     };
   }
-  return { loadTrack, render, project, lampAt: p => stage.lampAt(p) };
+  return { loadTrack, render, project, lampAt: p => stage.lampAt(p), carData: carPack.data, triangles: () => crowd.size };
 }

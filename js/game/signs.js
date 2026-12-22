@@ -245,40 +245,42 @@ export function makeSigns(map) {
     neon(map.kanji, w * 0.22, h / 2, 96, '#ff2d78', JAPANESE, w * 0.36);
     neon('DEV CIRCUIT', w * 0.68, h / 2, 74, '#19e3ff', LATIN, w * 0.55);
   });
-  // farolillo rojo de papel, 128 × 160
-  add('lantern', 1024, 1536, 128, 160, (w, h) => {
-    const light = ctx.createRadialGradient(w / 2, h / 2, 6, w / 2, h / 2, 90);
-    light.addColorStop(0, '#ffb36a');
-    light.addColorStop(1, '#d81e1e');
-    ctx.fillStyle = light;
+  // mural de pared del garaje, 512 × 340: letras con relieve, goterones y salpicaduras
+  add('mural', 1536, 1700, 512, 340, (w, h) => {
+    ctx.fillStyle = '#4a4a48';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(60,0,0,.35)';
-    for (let y = 14; y < h; y += 16) ctx.fillRect(0, y, w, 3);
-    ctx.fillStyle = '#1c0606';
-    ctx.font = `900 74px ${JAPANESE}`;
-    ctx.fillText('酒', w / 2, h / 2);
-  });
-
-  // garaje abierto con un coche en alto, 512 × 160
-  add('garage', 1152, 1536, 512, 160, (w, h) => {
-    ctx.fillStyle = '#c98a3e';
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#fff1d0';
-    for (let x = 30; x < w; x += 120) ctx.fillRect(x, 6, 80, 7);
-    ctx.fillStyle = '#5b3a1c';
-    for (let x = 16; x < w; x += 44) ctx.fillRect(x, 34 + random() * 20, 30, 40);
-    ctx.fillStyle = '#17100a';
-    ctx.fillRect(120, 118, 280, 8);
-    for (const x of [150, 360]) ctx.fillRect(x, 118, 12, 42);
-    ctx.beginPath();
-    for (const [x, y] of [[112, 108], [118, 90], [180, 82], [222, 60], [300, 58], [348, 82], [404, 88], [410, 108]]) ctx.lineTo(x, y);
-    ctx.fill();
-    for (const x of [166, 356]) {
+    for (let i = 0; i < 26; i++) {
+      ctx.fillStyle = pick(['rgba(200,255,46,.5)', 'rgba(255,106,19,.55)', 'rgba(20,150,170,.6)', 'rgba(20,20,22,.5)']);
       ctx.beginPath();
-      ctx.arc(x, 108, 17, 0, 7);
+      ctx.ellipse(random() * w, h * (0.25 + random() * 0.5), 30 + random() * 90, 20 + random() * 50, random() * 3, 0, 7);
       ctx.fill();
     }
-    people(ctx, w, 2);
+    ctx.save();
+    ctx.translate(w / 2, h * 0.5);
+    ctx.transform(1, -0.07, -0.2, 1, 0, 0);
+    ctx.font = `900 200px ${JAPANESE}`;
+    ctx.lineJoin = 'round';
+    for (const [dx, width, color] of [[14, 44, '#0c0c0e'], [7, 30, '#ff5a10'], [0, 16, '#f4f2ea'], [0, 0, '#101114']]) {
+      ctx.strokeStyle = ctx.fillStyle = color;
+      ctx.lineWidth = width;
+      if (width) ctx.strokeText('夜走', dx, dx);
+      ctx.fillText('夜走', dx, dx);
+    }
+    ctx.restore();
+    ctx.fillStyle = '#c8ff2e';
+    ctx.font = `italic 900 40px ${LATIN}`;
+    ctx.fillText('DEV CIRCUIT CREW', w * 0.52, h * 0.92);
+    for (let i = 0; i < 22; i++) {
+      const [x, y] = [w * (0.12 + random() * 0.76), h * (0.55 + random() * 0.2)];
+      ctx.fillStyle = pick(['#ff5a10', '#f4f2ea', '#0c0c0e', '#c8ff2e']);
+      ctx.fillRect(x, y, 2 + random() * 3, 20 + random() * 70);
+    }
+    for (let i = 0; i < 160; i++) {
+      ctx.beginPath();
+      ctx.arc(random() * w, random() * h, random() * 3.4, 0, 7);
+      ctx.fill();
+      if (i % 30 === 0) ctx.fillStyle = pick(['#c8ff2e', '#0c0c0e', '#ff5a10']);
+    }
   });
   // pantallas gigantes de 512 × 288
   ['#ff2d78', '#19e3ff', '#7b3cff'].forEach((color, i) => {

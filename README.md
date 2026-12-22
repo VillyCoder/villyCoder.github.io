@@ -1,7 +1,7 @@
 # Portfolio
 
 Web personal estática, hecha con HTML, CSS y JavaScript, sin frameworks ni paso de compilación. Incluye
-**Dev Circuit**, un juego de karts de papel en pseudo-3D dibujado en canvas, que solo se descarga si se abre.
+**Dev Circuit**, un juego de carreras nocturnas en 3D con motor propio en WebGL2, que solo se descarga si se abre.
 
 ## Verla en local
 
@@ -20,21 +20,21 @@ index.html            la página entera
 css/style.css         estilos
 js/main.js            terminal, tarjetas, vídeos, frases y carga del juego
 js/aprendiendo.js     frases de la sección «Aprendiendo» (se editan aquí)
-js/game/
-  game.js             estado, simulación, controles y pantallas
-  rules.js            reglas puras de la carrera, sin DOM
+js/game/              el juego
+  game.js             estado, bucle, controles y pantallas
   config.js           cifras de ajuste, coches y pilotos
-  tracks.js           los tres mapas
-  road.js             convierte un mapa en segmentos de carretera
-  renderer.js         dibujo de la escena
-  hud.js              marcadores
-  effects.js          partículas, nieve y polvo
-  sprites.js          coches, decorado y fondos dibujados por código
-  audio.js            sonido y música con WebAudio
-  garage.js           formulario del garaje
-  markup.js           HTML de las pantallas
-  storage.js          garaje y mejores tiempos en localStorage
-  util.js             utilidades
+  sim.js, rules.js    física y reglas de la carrera, sin DOM; ai.js, los rivales
+  tracks.js, track.js los cinco circuitos y su geometría
+  engine.js           motor: sombras, reflejos, oclusión, resplandor y revelado
+  glsl/               sombreadores
+  city.js             monta cada circuito; workshop.js, el garaje; stage.js, lo que comparten
+  mesh.js, lights.js  mallas propias y reparto de luces
+  pack.js             lee los modelos; livery.js pinta los coches; signs.js, los rótulos
+  camera.js, effects.js, hud.js, audio.js
+  markup.js, garage.js  menús
+  replay.js, records.js, storage.js  repeticiones, récords y ajustes guardados
+herramientas/         generan los modelos y texturas del juego, y comprueban los récords
+records.json          tabla de récords
 assets/               foto, vídeos y carátulas de los proyectos
 ```
 
@@ -46,4 +46,20 @@ Las reglas del juego se prueban con el test integrado de Node (versión 22.7 o p
 
 ```sh
 node --test js/game/rules.test.mjs
+```
+
+## Récords
+
+Al acabar una contrarreloj, el juego abre un aviso (issue) ya escrito con la repetición de la carrera. La acción
+`record.yml` vuelve a correrla con las mismas reglas y, si el tiempo es real, la apunta en `records.json`. Cambiar la
+física o un circuito deja sin valor las repeticiones antiguas.
+
+## Modelos y texturas
+
+Coches, edificios y texturas se generan por código con Blender 5 y quedan en `assets/juego/`:
+
+```sh
+blender -b --factory-startup --python herramientas/coches.py
+blender -b --factory-startup --python herramientas/ciudad.py
+blender -b --factory-startup --python herramientas/texturas.py
 ```

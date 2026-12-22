@@ -1,11 +1,14 @@
-// Los circuitos. `path` son las esquinas [x, z, altura, radio] en metros: rectas unidas por arcos de ese radio.
+// Los circuitos, a escala reducida e inspirados en sitios reales. `path` son las esquinas
+// [x, z, altura, radio] en metros: rectas unidas por arcos de ese radio.
 // La salida está en la primera esquina-recta, en (0, 0), mirando hacia +x.
 // `zones` reparte la vuelta (0 a 1) en ambientes; cada uno trae su decorado y sus luces (ver city.js).
 export const MAPS = {
+  // manzanas de barrio comercial japonés: calles estrechas, esquinas de 90 grados y un gran cruce
   neon: {
     id: 'neon',
     name: 'Distrito Neón',
     desc: 'Callejones, lluvia y esquinas de 90 grados',
+    place: 'Inspirado en Shibuya',
     kanji: '電光街',
     halfWidth: 7,
     path: [
@@ -16,36 +19,63 @@ export const MAPS = {
     zones: [[0, 'street'], [0.27, 'arcade'], [0.42, 'street'], [0.62, 'market'], [0.76, 'street']],
     wet: 1,
     rain: 1,
-    sky: ['#05060f', '#120a26', '#3a1748'],
-    haze: '#2a1236',
-    fogDensity: 0.0042,
-    ambient: '#2b2350',
+    sky: ['#04050a', '#0b0c18', '#2a2030'],
+    haze: '#1c1720',
+    fogDensity: 0.0048,
+    ambient: '#1a1d30',
     skyline: 1,
   },
+  // vuelta al río: paseo del Támesis, dos puentes, orilla sur y avenida de ministerios
+  londres: {
+    id: 'londres',
+    name: 'Vuelta al Támesis',
+    desc: 'Dos puentes, adoquín mojado y ladrillo viejo',
+    place: 'Inspirado en el centro de Londres',
+    kanji: '霧の都',
+    halfWidth: 7,
+    path: [
+      [0, 0, 0, 0], [262, 0, 0, 28], [262, 120, 5, 0], [250, 262, 0, 30], [90, 285, 0, 110], [-120, 250, 0, 150], [-292, 270, 0, 32],
+      [-280, 120, 5, 0], [-292, -40, 0, 60], [-262, -170, 0, 26], [-120, -190, 0, 90], [-52, -150, 0, 30], [-60, 0, 0, 26],
+    ],
+    zones: [[0, 'embankment'], [0.135, 'riverbridge'], [0.235, 'southbank'], [0.55, 'riverbridge'], [0.66, 'whitehall']],
+    wet: 0.85,
+    rain: 0,
+    sky: ['#05070c', '#10141c', '#352c26'],
+    haze: '#1d1e20',
+    fogDensity: 0.0058,
+    ambient: '#2a3140',
+    skyline: 0.6,
+    moon: 0,
+  },
+  // el ocho de Suzuka subido a una autopista: curvas enlazadas, horquilla, doble izquierda y cruce por encima
   anillo: {
     id: 'anillo',
     name: 'Anillo C-7',
-    desc: 'Autopista elevada, túnel y puente a fondo',
+    desc: 'Autopista elevada con cruce en ocho y túnel',
+    place: 'Trazado inspirado en Suzuka',
     kanji: '環状線',
     halfWidth: 7.5,
     path: [
-      [0, 0, 9, 0], [330, 0, 9, 120], [520, 110, 10, 110], [540, 330, 11, 130], [380, 460, 11, 120], [215, 390, 12, 90],
-      [150, 180, 17, 260], [128, -20, 19, 400], [110, -190, 17, 90], [-60, -270, 14, 110], [-260, -210, 11, 100], [-270, 0, 9, 110],
+      [0, 0, 11, 0], [330, 0, 10, 75], [372, 150, 9, 52], [272, 172, 9, 40], [215, 108, 9, 40], [150, 165, 9, 40], [88, 112, 9, 40],
+      [5, 130, 9, 55], [-28, 238, 9, 40], [-98, 250, 9, 34], [-160, 110, 9, 90], [-232, -62, 9, 24], [-320, 5, 10, 70],
+      [-450, 20, 11, 90], [-575, 85, 12, 55], [-560, 205, 14, 55], [-330, 150, 18, 300], [-150, 78, 19, 90], [-92, 0, 14, 60],
     ],
-    zones: [[0, 'highway'], [0.2, 'tunnel'], [0.36, 'highway'], [0.68, 'bridge'], [0.86, 'highway']],
+    zones: [[0, 'highway'], [0.36, 'tunnel'], [0.47, 'highway'], [0.74, 'bridge'], [0.86, 'highway']],
     wet: 0.55,
     rain: 0,
-    sky: ['#04070f', '#0a1530', '#2c2a4e'],
-    haze: '#1a2140',
-    fogDensity: 0.0026,
-    ambient: '#26305a',
+    sky: ['#04060b', '#0a1020', '#2a2630'],
+    haze: '#151a28',
+    fogDensity: 0.003,
+    ambient: '#26304c',
     skyline: 1,
     ground: 0,
   },
+  // carretera de volcán japonesa con sus horquillas seguidas
   touge: {
     id: 'touge',
     name: 'Paso Kurogane',
     desc: 'Puerto de montaña con horquillas y niebla',
+    place: 'Inspirado en el monte Haruna',
     kanji: '黒鉄峠',
     halfWidth: 5.6,
     path: [
@@ -56,34 +86,53 @@ export const MAPS = {
     zones: [[0, 'village'], [0.09, 'forest'], [0.44, 'shrine'], [0.52, 'forest'], [0.93, 'village']],
     wet: 0.35,
     rain: 0,
-    sky: ['#040812', '#0b1730', '#22344e'],
-    haze: '#16243a',
-    fogDensity: 0.0075,
-    ambient: '#2c3c60',
+    sky: ['#03060c', '#081020', '#1a2436'],
+    haze: '#121a28',
+    fogDensity: 0.0085,
+    ambient: '#33456a',
     skyline: 0,
     moon: 1,
   },
+  // Mónaco entre contenedores: cuesta, casino, horquilla lenta, túnel, chicane y puerto
   puerto: {
     id: 'puerto',
     name: 'Muelle 13',
-    desc: 'Contenedores, grúas y curvas a ciegas',
-    banked: 0, // muelle llano, sin peralte
+    desc: 'Horquilla, túnel y chicane entre grúas',
+    place: 'Trazado inspirado en Mónaco',
     kanji: '十三埠頭',
+    banked: 0, // muelle llano, sin peralte
     halfWidth: 7,
     path: [
-      [0, 0, 0, 0], [300, 0, 0, 40], [345, 110, 0, 40], [240, 170, 0, 22], [250, 270, 0, 24], [390, 280, 0, 45],
-      [400, 430, 0, 70], [230, 450, 0, 60], [150, 360, 0, 22], [60, 400, 0, 24], [-40, 330, 0, 30], [40, 230, 0, 22],
-      [130, 200, 0, 20], [100, 105, 0, 22], [-40, 130, 0, 30], [-150, 110, 0, 45], [-150, 0, 0, 45],
+      [0, 0, 0, 0], [250, 0, 0, 24], [318, 140, 7, 60], [410, 158, 9, 30], [440, 262, 7, 22], [340, 290, 5, 17], [372, 392, 2, 24],
+      [290, 440, 0, 40], [150, 420, 0, 150], [62, 352, 0, 24], [8, 372, 0, 24], [-52, 318, 0, 34], [-62, 214, 0, 34], [-128, 176, 0, 30], [-140, 96, 0, 26],
+      [-214, 62, 0, 22], [-200, 0, 0, 24],
     ],
-    zones: [[0, 'docks'], [0.3, 'cranes'], [0.52, 'docks'], [0.86, 'warehouse']],
+    zones: [[0, 'docks'], [0.16, 'warehouse'], [0.3, 'docks'], [0.52, 'tunnel'], [0.63, 'cranes'], [0.86, 'docks']],
     wet: 0.8,
     rain: 0,
-    sky: ['#04080e', '#0a1a26', '#3a2e2c'],
-    haze: '#18262e',
-    fogDensity: 0.0034,
-    ambient: '#223848',
+    sky: ['#04070b', '#0a121a', '#2c2622'],
+    haze: '#161b1e',
+    fogDensity: 0.0042,
+    ambient: '#263844',
     skyline: 1,
     ground: 0,
   },
 };
 export const MAP_IDS = Object.keys(MAPS);
+
+/** El garaje se monta sobre una recta cualquiera: así el coche se coloca igual que en carrera (ver workshop.js). */
+export const GARAGE = {
+  id: 'garaje',
+  name: 'Garaje',
+  kanji: '地下駐車場',
+  halfWidth: 9,
+  path: [[0, 0, 0, 0], [120, 0, 0, 30], [120, 90, 0, 30], [-40, 90, 0, 30], [-40, 0, 0, 30]],
+  zones: [[0, 'garage']],
+  wet: 0.8,
+  rain: 0,
+  sky: ['#050608', '#07080a', '#0a0b0d'],
+  haze: '#14161a',
+  fogDensity: 0.004,
+  ambient: '#2c3038',
+  skyline: 0,
+};

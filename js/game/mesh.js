@@ -87,9 +87,8 @@ export const transform = (m, [x, y, z]) => [
 ];
 
 /* ---------- Mallas ---------- */
-export const VERTEX_BYTES = 32; // posición 12, uv 8, normal y material 4, color 4, luz fija 4
+export const MESH_VERTEX_BYTES = 32; // posición 12, material 4, normal y oclusión 4, uv 8, color 4
 const CELL = 110; // m: lado de los trozos en que se parte el mundo para no pintar lo que no se ve
-const LIGHT_RANGE = 6; // luz máxima que cabe en un vértice
 
 /**
  * Reúne triángulos sueltos. Cada vértice es { p, n, uv }; `n` puede faltar y se calcula de la cara.
@@ -190,11 +189,8 @@ export function makeMesh() {
     surface(grid, color, material, { crease: -1 });
   }
 
-  /**
-   * Datos para la GPU, agrupados en trozos del mundo con su esfera envolvente.
-   * `lightAt(p, n, material)` da la luz fija [r, g, b] que recibe cada vértice.
-   */
-  function build(lightAt = () => [0, 0, 0]) {
+  /** Datos para la GPU, agrupados en trozos del mundo con su esfera envolvente. */
+  function build() {
     const count = corners.length;
     const cells = new Map();
     for (let i = 0; i < count; i += 3) {
@@ -203,9 +199,10 @@ export function makeMesh() {
       if (!cells.has(key)) cells.set(key, []);
       cells.get(key).push(i);
     }
-    const buffer = new ArrayBuffer(count * VERTEX_BYTES);
+    const buffer = new ArrayBuffer(count * MESH_VERTEX_BYTES);
     const floats = new Float32Array(buffer);
     const bytes = new Uint8Array(buffer);
+    const shorts = new Uint16Array(buffer);
     const signed = new Int8Array(buffer);
     const chunks = [];
     let vertex = 0;
@@ -215,12 +212,13 @@ export function makeMesh() {
       for (const first of triangles) {
         for (let i = first; i < first + 3; i++) {
           const [p, n, uv, rgb, material] = corners[i];
-          floats.set([p[0], p[1], p[2], uv[0], uv[1]], vertex * 8);
-          const at = vertex * VERTEX_BYTES + 20;
-          signed.set([n[0] * 127, n[1] * 127, n[2] * 127, material], at);
-          bytes.set([rgb[0], rgb[1], rgb[2], 255], at + 4);
-          const light = lightAt(p, n, material);
-          bytes.set(light.map(v => Math.min(255, Math.sqrt(v / LIGHT_RANGE) * 255)), at + 8);
+          const at = vertex * MESH_VERTEX_BYTES;
+          floats.set(p, at / 4);
+          shorts[at / 2 + 6] = material;
+          signed.set([n[0] * 127, n[1] * 127, n[2] * 127], at + 16);
+          bytes[at + 19] = 255; // sin oclusión propia: la pone la de pantalla
+          floats.set(uv, at / 4 + 5);
+          bytes.set([rgb[0], rgb[1], rgb[2]], at + 28);
           for (let axis = 0; axis < 3; axis++) {
             low[axis] = Math.min(low[axis], p[axis]);
             high[axis] = Math.max(high[axis], p[axis]);
