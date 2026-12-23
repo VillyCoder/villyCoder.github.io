@@ -751,6 +751,10 @@ export async function createGame(root, onProgress, audioContext) {
   for (const type of ['pointerdown', 'pointermove']) canvas.addEventListener(type, onTouch);
   for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, onTouchEnd);
   canvas.addEventListener('touchmove', e => acceptsInput() && e.preventDefault(), { passive: false });
+  // en carrera, que iOS no tome un toque largo o repetido por una selección de texto y saque «Copiar»
+  root.addEventListener('touchstart', e => {
+    if (root.classList.contains('is-racing') && !e.target.closest('[data-act]')) e.preventDefault();
+  }, { passive: false });
   // si el sistema recupera la memoria de la gráfica, lo más seguro es volver a la portada del juego
   let isContextLost = false;
   const reloadIfLost = () => isContextLost && visible && !document.hidden && location.reload(); // solo si se está mirando el juego

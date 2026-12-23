@@ -221,6 +221,8 @@ b { font-weight: 600; }
 .game { --lime: #c8ff2e; --ink: #0b0c0e; --plate: rgba(12,13,16,.82); --edge: rgba(255,255,255,.16); --race: "Barlow Condensed", "Arial Narrow", Impact, sans-serif; --kanji: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif;
   position: relative; aspect-ratio: 16 / 9; background: #05060c; border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; user-select: none; -webkit-user-select: none; container-type: size; }
 .game.is-full { position: fixed; inset: 0; z-index: 999; width: 100vw; height: 100dvh; aspect-ratio: auto; border: 0; border-radius: 0; }
+/* a pantalla completa, un toque largo en iOS seleccionaba el texto de la página de detrás */
+html:has(.game.is-full) body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .game [hidden] { display: none; }
 .game__canvas, .game__btn { touch-action: none; }
 .game__poster { position: absolute; inset: 0; z-index: 8; }
