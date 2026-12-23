@@ -171,6 +171,7 @@ uniform sampler2D uImage, uBloom, uDepth;
 uniform mat4 uReproject; // de pantalla ahora a pantalla en el fotograma anterior
 uniform vec4 uLens; // desenfoque, aberración, tiempo y nitro
 uniform vec3 uTint;
+uniform float uExposure;
 uniform vec2 uPixel;
 out vec4 fragment;
 float hash(vec2 p) {
@@ -214,7 +215,7 @@ void main() {
   vec3 bloom = texture(uBloom, vUv).rgb;
   color = mix(color, bloom, .035) + bloom * (.055 + uLens.w * .05);
   color *= uTint * (1. - edge * .9);
-  color = film(color * EXPOSURE);
+  color = film(color * uExposure);
   // sombras hacia el azul verdoso y luces cálidas, como película nocturna
   float luma = dot(color, vec3(.21, .72, .07));
   color = mix(color * vec3(.93, 1., 1.07), color * vec3(1.04, 1., .95), smoothstep(.02, .5, luma));

@@ -3,7 +3,7 @@
 Uso (desde la raíz del proyecto):
   blender -b --factory-startup --python herramientas/ciudad.py                    escribe assets/juego/ciudad.pack
   … -- --lamina salida.png --solo tokio_bajo,vending                              lámina de contacto de esas piezas
-  … -- --calle tokio salida.png                                                   calle nocturna de prueba
+  … -- --calle tokio|londres|moderno|monte salida.png                                              calle nocturna de prueba
   … -- --cuenta                                                                   solo cuenta triángulos
 
 Ejes de Blender: +X mira a la calle, +Y a la derecha según se mira la fachada, +Z arriba, en metros.
@@ -59,7 +59,7 @@ TINTES = {
     "asfalto": (.07, .07, .075), "acera": (.34, .33, .32), "tierra": (.12, .08, .05),
     "hojas": (.09, .17, .04), "hojas.clara": (.15, .24, .06), "hojas.cedro": (.035, .085, .035),
     "hojas.cedro2": (.055, .115, .045), "hojas.arce": (.46, .06, .02), "hojas.arce2": (.58, .17, .03),
-    "hojas.flor": (.55, .07, .12),
+    "hojas.flor": (.55, .07, .12), "hojas.sombra": (.04, .078, .02), "hojas.arce_sombra": (.24, .035, .012),
     "corteza": (.15, .11, .08), "corteza.platano": (.33, .30, .22), "corteza.cedro": (.17, .085, .05),
     "pizarra": (.13, .14, .165), "pizarra.teja": (.10, .105, .115), "agua": (.02, .04, .05), "goma": (.022, .022, .022),
     "laton": (.62, .42, .16),
@@ -2231,7 +2231,8 @@ def furgoneta(p):
         rueda(p, 1.13, s * .65, r, .145)
         retrovisor(p, 1.3, s * .74, 1.08, "plastico.negro")
         a, b = sorted((s * .42, s * .66))
-        p.caja(1.67, 1.712, a, b, .66, .86, "plastico.blanco", "a")  # faros
+        p.caja(1.67, 1.71, a - .025, b + .02, .635, .885, "plastico.negro", "a")  # faros
+        p.caja(1.7, 1.722, a, b, .66, .86, "plastico.blanco", "a")
         p.caja(1.67, 1.714, min(s * .36, s * .42), max(s * .36, s * .42), .68, .84, "plastico.naranja", "a")
         a, b = sorted((s * .62, s * .715))
         p.caja(-1.712, -1.66, a, b, .62, 1.0, "plastico.rojo", "f")
@@ -2307,16 +2308,18 @@ def taxi(p):
 @pieza("autobus", .3)
 def autobus(p):
     m, r = "metal_pintado.rojo", .5
-    perfil = [(-5.4, .4, .1), *arco_rueda(p, -2.9, .6, .32, r), *arco_rueda(p, 2.75, .6, .32, r), (5.35, .34, .1), (5.48, .7, .08), (5.47, 1.35), (5.42, 2.2), (5.36, 3.3),
-              (5.18, 4.3, .22), (-5.25, 4.38, .2), (-5.46, 3.6), (-5.48, .9)]
+    perfil = [(-5.4, .4, .1), *arco_rueda(p, -2.9, .6, .32, r), *arco_rueda(p, 2.75, .6, .32, r), (5.35, .34, .1), (5.48, .7, .08), (5.47, 1.35), (5.41, 2.45), (5.375, 3.05),
+              (5.2, 4.3, .22), (-5.25, 4.38, .2), (-5.46, 3.6), (-5.48, .9)]
     c = Carroceria(p, perfil, 1.255, 1.3, 4.38, .06, .11, m)
     # frente: dos lunas con marco negro
-    c.cruzado((5.468, 1.38), (5.422, 2.42), 1.12, 1.1, "plastico.negro", .008)
-    c.cruzado((5.465, 1.45), (5.425, 2.3), 1.06, 1.04, "plastico.cristal", .014)
-    c.cruzado((5.375, 3.1), (5.24, 3.95), 1.1, 1.05, "plastico.negro", .012)
-    c.cruzado((5.37, 3.16), (5.25, 3.88), 1.05, 1.0, "plastico.cristal", .018)
-    c.cruzado((5.405, 2.52), (5.378, 2.98), .82, .82, "plastico.negro", .01)
-    c.cruzado((5.402, 2.56), (5.382, 2.94), .78, .78, "rotulo", .016)
+    c.cruzado((5.468, 1.38), (5.412, 2.41), 1.12, 1.1, "plastico.negro", .008)
+    c.cruzado((5.465, 1.45), (5.415, 2.34), 1.06, 1.04, "plastico.cristal", .014)
+    c.cruzado((5.427, 2.13), (5.418, 2.28), 1.0, 1.0, "luz.tenue", .018)
+    c.cruzado((5.368, 3.1), (5.249, 3.95), 1.1, 1.06, "plastico.negro", .008)
+    c.cruzado((5.36, 3.16), (5.259, 3.88), 1.05, 1.01, "plastico.cristal", .014)
+    c.cruzado((5.29, 3.66), (5.267, 3.82), 1.0, .98, "luz.tenue", .018)
+    c.cruzado((5.406, 2.52), (5.379, 2.98), .82, .82, "plastico.negro", .01)
+    c.cruzado((5.404, 2.56), (5.381, 2.94), .78, .78, "rotulo", .014)
     c.cruzado((-5.46, 3.95), (-5.47, 3.15), 1.0, 1.0, "plastico.cristal", .012)
     c.cruzado((-5.475, 2.3), (-5.48, 1.7), .75, .75, "plastico.cristal", .012)
     # ventanas corridas con techo encendido visible tras el cristal
@@ -2328,7 +2331,7 @@ def autobus(p):
             if p.fino:
                 for i in range(2):  # respaldos en silueta
                     x = a + (b - a) * (.2 + .45 * i)
-                    c.costado([(x, z0 + .02), (x + .3, z0 + .02), (x + .27, z0 + .36), (x + .04, z0 + .38)], "tela.indigo", .012)
+                    c.costado([(x, z0 + .02), (x + .3, z0 + .02), (x + .27, z0 + .36), (x + .04, z0 + .38)], "goma", .012)
     # puertas en el lado de la acera (izquierda) y hueco del conductor
     for a, b in ((3.75, 4.95), (-.45, .8)):
         c.costado([(a, .42), (b, .42), (b, 2.45), (a, 2.45)], "plastico.negro", .015, (1,))
@@ -2567,7 +2570,7 @@ def contenedor_de(p, largo, mat):
         if largo > 8:
             for y0 in (-1.0, 1.0):  # huecos de carretilla
                 p.caja(y0 - .18, y0 + .18, min(s * (b - .02), s * (b + .001)), max(s * (b - .02), s * (b + .001)), .03, .14, "plastico.negro", "")
-    p.cara([(-a + .1, -b + .06, h - .02), (a - .1, -b + .06, h - .02), (a - .1, b - .06, h - .02), (-a + .1, b - .06, h - .02)], mat)
+    p.cara([(-a + .02, -b + .01, h - .02), (a - .02, -b + .01, h - .02), (a - .02, b - .01, h - .02), (-a + .02, b - .01, h - .02)], mat)
     if p.fino:
         for i in range(round(largo / .6)):
             x = -a + .4 + i * (largo - .8) / round(largo / .6 - 1)
@@ -2674,7 +2677,663 @@ def grua_portico(p):
         p.luz(x, y, z - .6, BLANCA, 3.0)
 
 
-# @@@ GRANDES @@@
+# ---------------------------------------------------------------- monumentos
+
+def cuadrado(g):
+    return [(-g, -g), (g, -g), (g, g), (-g, g)]
+
+
+def ojival(p, y, w, z0, z1, x, prof, vidrio, marco="piedra", n=4):
+    """Ventana apuntada sobrepuesta: vidrio en x, cerco saliente de `prof` y tracería."""
+    if not p.fino:
+        p.cara([(x + .03, y - w, z0), (x + .03, y + w, z0), (x + .03, y + w, z1 - w), (x + .03, y, z1), (x + .03, y - w, z1 - w)], vidrio)
+        return
+    arranque = z1 - w * 1.5
+    lado = [(w * (1 - (i / n) ** 1.7), arranque + (z1 - arranque) * math.sin(i / n * math.pi / 2)) for i in range(n + 1)]
+    contorno = [(-w, z0), (w, z0), *lado, *((-a, b) for a, b in lado[-2::-1])]
+    p.cara([(x + .02, y + a, b) for a, b in contorno], vidrio)
+    k = 1 + .16 / w
+    fuera = [(a * k, z0 - .1 if b == z0 else b + (.2 if b > arranque else 0)) for a, b in contorno]
+    cerco = [[(x, y + a, b) for a, b in fuera], [(x + prof, y + a, b) for a, b in fuera], [(x + prof, y + a, b) for a, b in contorno],
+             [(x + .02, y + a, b) for a, b in contorno]]
+    p.anillos(cerco if w > .5 else [[(x, y + a, b) for a, b in fuera], cerco[2], cerco[3]], marco, False)
+    if w > .7:
+        p.caja(x + .02, x + prof * .8, y - .06, y + .06, z0, z1 - .1, marco, "ast")
+        for z in (z0 + (arranque - z0) * .5, arranque):
+            p.caja(x + .02, x + prof * .7, y - w, y + w, z - .06, z + .06, marco, "aid")
+
+
+def pinaculo(p, x, y, z, g, alto, mat="piedra", punta="pizarra"):
+    q = math.pi / 4
+    p.caja(x - g, x + g, y - g, y + g, z, z + alto * .35, mat, "s")
+    p.torno([(g * 1.75, alto * .33), (g * 1.75, alto * .38), (g * 1.25, alto * .41)], mat, 4, x, y, z, q, False)
+    p.torno([(g * 1.25, alto * .41), (.02, alto)], punta, 4, x, y, z, q, False)
+    p.torno([(.02, alto * .95), (g * .35, alto * .98), (0, alto * 1.04)], "laton", 5, x, y, z)
+
+
+@pieza("torre_reloj", .75)
+def torre_reloj(p):
+    g, m, r = 4.6, "piedra", math.sqrt(2)
+    p.prisma(cuadrado(g + .5), 0, 1.4, m)
+    p.prisma(cuadrado(g), 1.4, 36, m, "")
+    for z, v in ((8.6, .45), (15.4, .35), (22.2, .35), (29.0, .35), (35.0, .6)) if p.fino else ((8.6, .45), (35.0, .6)):
+        barrido(p, [(0, z), (v, z + .25), (v, z + .55), (0, z + .9)], cuadrado(g), m, True)
+    k = g + .55
+    for lado in range(4):
+        with p.en(rz=lado * math.pi / 2):
+            for z0, z1, e in ((0, 9, .95), (9, 22.6, .75), (22.6, 36, .6)):  # contrafuerte de la esquina
+                p.caja(g - .5, g + e, g - .5, g + e, z0, z1, m, "s")
+            if p.fino:
+                for y in (-3.5, -1.75, 0, 1.75, 3.5):
+                    p.caja(g, g + .22, y - .16, y + .16, 9.4, 35.0, m, "ast")
+                for y in (-2.62, -.88, .88, 2.62):  # friso de arquillos bajo el reloj
+                    p.caja(g, g + .3, y - .6, y + .6, 34.2, 34.7, m, "a")
+            for i, z in enumerate((9.8, 16.6, 23.4, 30.0)):
+                for y in (-2.62, -.88, .88, 2.62) if p.fino else (-1.75, 1.75):
+                    ojival(p, y, .42 if p.fino else .8, z, z + (5.0 if i < 3 else 4.0), g, .2, "ventana" if (i + lado) % 3 == 0 else "plastico.cristal", n=3)
+            ojival(p, 0, 1.3, 1.4, 7.6, g, .5, "madera.oscura")
+            with p.en(z=36):  # cuerpo del reloj, algo volado
+                p.pared(10.4, [], m, x=k, y0=-k, y1=k)
+                if p.fino:
+                    for a, b, c, d in ((-4.1, 4.1, .9, 1.2), (-4.1, 4.1, 9.1, 9.4), (-4.1, -3.8, 1.2, 9.1), (3.8, 4.1, 1.2, 9.1)):
+                        p.caja(k, k + .3, a, b, c, d, "laton", "a")
+                with p.en(k + .02, 0, 5.15, ry=math.pi / 2):
+                    n = 28 if p.fino else 24
+                    p.torno([(3.75, 0), (3.75, .26), (3.4, .26), (3.4, .1)], "laton", n)
+                    p.torno([(3.41, .1), (0, .101)], "luz.calida", n)
+                    if p.fino:
+                        p.torno([(2.75, .11), (2.75, .15), (2.65, .15), (2.65, .11)], "metal_pintado.negro", 24)
+                        for i in range(12):
+                            t = i * math.pi / 6
+                            p.viga((2.8 * math.cos(t), 2.8 * math.sin(t), .13), (3.36 * math.cos(t), 3.36 * math.sin(t), .13), .16 if i % 3 else .32, .05, "metal_pintado.negro")
+                    p.torno([(.32, .12), (.25, .34), (0, .36)], "metal_pintado.negro", 10)
+                    antes, p.umbral = p.umbral, 0
+                    for largo, ancho, t in ((3.1, .2, -2.62), (2.05, .34, -1.31)):
+                        c, s = math.cos(t), math.sin(t)
+                        p.anillos([[(e * c - h * s, e * s + h * c, .27) for e, h in ((-.7, -ancho * .6), (largo * .75, -ancho * .5), (largo, 0), (largo * .75, ancho * .5), (-.7, ancho * .6))]], "metal_pintado.negro", False, "b")
+                    p.umbral = antes
+                p.luz(k + 2.5, 0, 5.15, CALIDA, 3.0)
+                for y in (-3.95, 3.95) if p.fino else ():
+                    for z in (1.6, 8.7):
+                        p.caja(k + .3, k + .42, y - .35, y + .35, z - .35, z + .35, "laton", "a")
+            with p.en(z=46.8):  # campanario abierto con luz dentro
+                p.tira(-3.7, 3.7, 3.2, 0, 4.2, "luz.tenue")
+                p.caja(4.05, 4.25, -4.1, 4.1, 0, .9, m, "as")
+                for i in range(6):
+                    y = -3.75 + i * 1.5
+                    p.caja(3.7, 4.2, y - .22, y + .22, 0, 4.2, m, "st")
+                for i in range(5) if p.fino else ():
+                    y = -3.0 + i * 1.5
+                    p.cara([(4.1, y - .53, 4.2), (4.1, y - .53, 3.2), (4.1, y - .3, 3.8), (4.1, y, 4.1), (4.1, y + .3, 3.8), (4.1, y + .53, 3.2), (4.1, y + .53, 4.2)], m)
+                p.luz(4.8, 0, 2.0, CALIDA, 1.0)
+            for z, x, e in ((52.4, 3.6, 1.0), (54.6, 2.6, .7)) if p.fino else ():  # buhardillas de la aguja
+                p.pared(z + 1.0 * e, [], m, x=x, y0=-.45 * e, y1=.45 * e, z0=z - .3)
+                p.cara([(x + .02, -.28 * e, z), (x + .02, .28 * e, z), (x + .02, .28 * e, z + .8 * e), (x + .02, -.28 * e, z + .8 * e)], "luz.calida")
+                p.cara([(x + .05, -.55 * e, z + .95 * e), (x + .05, .55 * e, z + .95 * e), (x + .05, 0, z + 1.85 * e)], m)
+                for s in (-1, 1):
+                    q = [(x + .15, s * .6 * e, z + .9 * e), (x + .15, 0, z + 1.9 * e), (x - 1.6 * e, 0, z + 1.9 * e), (x - 1.2 * e, s * .6 * e, z + .9 * e)]
+                    p.cara(q if s > 0 else q[::-1], "pizarra")
+                    q = [(x, s * .45 * e, z - .3), (x - 1.2, s * .45 * e, z - .3), (x - 1.2, s * .45 * e, z + 1.0 * e), (x, s * .45 * e, z + 1.0 * e)]
+                    p.cara(q if s < 0 else q[::-1], m)
+            pinaculo(p, g + .35, g + .35, 46.2, .45, 6.2)
+    barrido(p, [(-.4, 35.6), (.55, 36), (.55, 36.01)], cuadrado(g), m, True)
+    barrido(p, [(0, 46.2), (.4, 46.35), (.4, 46.8), (-1.2, 46.81)], cuadrado(k), m, True)
+    barrido(p, [(-.8, 50.9), (.5, 51.1), (.5, 51.5), (0, 51.6)], cuadrado(4.2), m, True)
+    q = math.pi / 4
+    p.torno([(4.2 * r, 51.55), (3.1 * r, 53.4), (2.2 * r, 55.4), (1.5 * r, 56.2)], "pizarra", 4 if p.fino else 8, giro=q, suave=False)
+    p.torno([(1.5 * r, 56.2), (1.65 * r, 56.3), (1.65 * r, 56.6), (1.2 * r, 56.7), (.6 * r, 58.2), (.12, 60.4)], "pizarra", 4 if p.fino else 8, giro=q, suave=False)
+    p.torno([(.1, 60.3), (.3, 60.6), (.1, 60.9), (.04, 61.8), (0, 62)], "laton", 8)
+    for i in range(4):  # aristas de latón
+        a = q + i * math.pi / 2
+        for (r0, z0), (r1, z1) in (((4.2, 51.6), (3.1, 53.45)), ((3.1, 53.45), (2.2, 55.45)), ((1.2, 56.75), (.1, 60.3))):
+            p.viga((r0 * r * math.cos(a), r0 * r * math.sin(a), z0), (r1 * r * math.cos(a), r1 * r * math.sin(a), z1), .16, .16, "laton")
+
+
+@pieza("noria", .3)
+def noria(p):
+    m, r, eje, n = "metal_pintado.blanco", 42.0, 46.0, 32
+    s = math.tau / n
+
+    def q(x, rr, t):
+        return (x, rr * math.cos(t), eje + rr * math.sin(t))
+
+    lados = 5 if p.fino else 3
+    for x in (-1.7, 1.7):  # aro doble
+        p.anillos([[q(x + a, r - 1.0 + b, -i * s) for a, b in ((.24, -.24), (.24, .24), (-.24, .24), (-.24, -.24))] for i in range(n + 1)], m, False)
+    p.anillos([[q(.28 * math.cos(u), r - 3.8 + .28 * math.sin(u), -i * s) for u in (k * math.tau / lados for k in range(lados))] for i in range(n + 1)], m, True)
+    for i in range(n):
+        a, b = i * s, (i + .5) * s
+        if p.fino:
+            p.viga(q(-1.7, r - 1, a), q(1.7, r - 1, a), .2, .2, m)
+            for x in (-1.7, 1.7):
+                p.viga(q(x, r - 1, a), q(0, r - 3.8, b), .14, .14, m)
+                p.viga(q(x, r - 1, a + s), q(0, r - 3.8, b), .14, .14, m)
+            p.viga(q(-1.9 if i % 2 else 1.9, 1.7, a + .06), q(0, r - 3.8, b), .08, .08, "galvanizado")
+        if p.fino or i % 2:
+            p.viga(q(1.9 if i % 4 > 1 else -1.9, 1.7, a), q(0, r - 3.8, a), .1 if p.fino else .3, .1, "galvanizado")
+        for x in (-1.96, 1.96):  # luces del aro, a las dos caras
+            u, v, w, z = q(x, r - .8, a + .02), q(x, r - 1.2, a + .02), q(x, r - 1.2, a + s - .02), q(x, r - .8, a + s - .02)
+            p.cara([v, w, z, u] if x < 0 else [v, u, z, w], "luz.rosa")
+        cx, cy, cz = q(0, r + .55, a)  # cápsulas por fuera del aro, siempre a plomo
+        if p.fino:
+            with p.en(cx, cy, cz, ry=math.pi / 2):
+                p.torno([(0, -2.6), (1.0, -2.0), (1.4, -.6), (1.4, .6), (1.0, 2.0), (0, 2.6)], "plastico.cristal", 7)
+            for x in (0,):
+                p.anillos([[(cx + x + e, cy + 1.42 * math.cos(u), cz + 1.42 * math.sin(u)) for e in (.1, -.1)] for u in (k * math.tau / 8 for k in range(9))], m, cerrado=False)
+            p.caja(cx - 1.5, cx + 1.5, cy - .7, cy + .7, cz - 1.45, cz - 1.2, m)
+            for y in (-1.36, 1.36):
+                p.caja(cx - 1.0, cx + 1.0, cy + min(y, y * .97), cy + max(y, y * .97), cz + .3, cz + .55, "luz.calida", "stafi" if y > 0 else "stafd")
+        elif i % 2 == 0:
+            with p.en(cx, cy, cz, ry=math.pi / 2):
+                p.torno([(0, -2.6), (1.4, -1.0), (1.4, 1.0), (0, 2.6)], "plastico.cristal", 12)
+    with p.en(z=eje, ry=math.pi / 2):
+        p.torno([(0, -5.5), (1.2, -5.5), (1.2, -2.4), (2.1, -2.2), (2.1, -1.4), (1.3, -1.2), (1.3, 1.2), (2.1, 1.4), (2.1, 2.2), (1.2, 2.4), (1.2, 5.5), (0, 5.5)], m, 16)
+    for x in (-5.0, 5.0):  # patas en A a cada lado del eje
+        for y in (-19, 19):
+            p.tubo([(x * 2.1, y, 0), (x * 1.55, y * .5, eje * .5), (x, y * .04, eje)], [1.0, 1.15, .7], m, 12)
+            p.prisma([(x * 2.1 + a * 2.4, y + b * 2.4) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], 0, 1.6, "hormigon")
+        p.tubo([(x * 1.8, -13.5, 13), (x * 1.8, 13.5, 13)], .4, m, 10)
+    p.caja(-5, 5, -26, 26, 1.4, 2.0, "hormigon.oscuro")  # embarcadero
+    for x in (-5, 5):
+        for i in range(7):
+            p.caja(x * .8 - .4, x * .8 + .4, -24.4 + i * 8, -23.6 + i * 8, 0, 1.4, "hormigon", "st")
+        p.caja(min(x, x * 1.01), max(x, x * 1.01), -26, 26, 1.55, 1.8, "luz.rosa")
+        if p.fino:
+            barandilla(p, [(x * .97, -25.8), (x * .97, 25.8)], 2.0, 1.1, m, 5)
+    for i in range(8):
+        a = i * math.tau / 8
+        p.luz(*q(0, r, a), (1, .12, .5), 2.0)
+
+
+@pieza("torre_puente", .6, luz_libre=15.0)
+def torre_puente(p):
+    m, q, media, fondo = "piedra", "piedra.gris", 12.2, 5.0
+    fino, oct8 = p.fino, math.pi / 8
+    for lado in range(2):
+        with p.en(rz=lado * math.pi):
+            x = fondo
+            p.arco(-media, media, 0, 5.2, 14.4, 0, 7.6, m, x, fondo, 16 if fino else 8, q)  # arco de paso
+            n = 15
+            for i in range(n) if fino else ():
+                a, b = math.pi * (i + .06) / n, math.pi * (i + .94) / n
+                w = [(-r * math.cos(t), 5.2 + r * math.sin(t)) for r, t in ((7.6, b), (7.6, a), (8.7, a), (8.7, b))]
+                p.anillos([[(x, *e) for e in w[::-1]], [(x + .28, *e) for e in w[::-1]]], q, False, "b")
+            for i in range(8) if fino else ():  # sillares del arranque
+                for y in (-9.1, 9.1):
+                    p.caja(x, x + .14, y - (.8 if i % 2 else 1.1), y + (1.1 if i % 2 else .8), .1 + i * .64, .68 + i * .64, q, "a")
+            p.pared(31.5, [], m, x=x, y0=-media, y1=media, z0=14.4)
+            for y in (-6.6, -3.3, 0, 3.3, 6.6):
+                ojival(p, y, .95, 16.4, 20.6, x, .4, "ventana", q)
+            for y in (-7.0, 7.0):
+                ojival(p, y, 1.15, 22.8, 28.6, x, .45, "ventana", q)
+            ojival(p, 0, 2.5, 22.8, 30.2, x, .6, "ventana", q)
+            for y in (-1.25, 1.25) if fino else ():
+                p.caja(x, x + .5, y - .1, y + .1, 22.8, 28.4, q, "ast")
+            for y in (-4.7, 4.7):
+                p.caja(x, x + .35, y - .45, y + .45, 14.6, 31.5, q, "ast")
+            for i in range(12) if fino else ():  # celosía azul sobre el arco
+                a = -9.6 + i * 1.6
+                p.viga((x + .75, a, 14.3), (x + .75, a + .8, 15.4), .1, .1, "metal_pintado.verdeagua")
+                p.viga((x + .75, a + .8, 15.4), (x + .75, a + 1.6, 14.3), .1, .1, "metal_pintado.verdeagua")
+            for z in (14.05, 15.4):
+                p.caja(x + (.4 if z < 15 else .62), x + .9, -9.8, 9.8, z, z + .25, "metal_pintado.blanco", "")
+            p.cara([(x + .1, -3.6, 31.4), (x + .1, 3.6, 31.4), (x + .1, 0, 38.0)], m)  # gablete central
+            for s in (-1, 1):
+                c = [(x + .35, s * 3.9, 31.2), (x + .35, 0, 38.3), (0, 0, 38.3), (0, s * 3.9, 31.2)]
+                p.cara(c if s > 0 else c[::-1], "pizarra")
+                p.viga((x + .3, s * 3.9, 31.2), (x + .3, 0, 38.4), .35, .4, q, "ab")
+            ojival(p, 0, .9, 32.4, 35.8, x + .1, .3, "luz.calida", q)
+            p.torno([(.12, 38.2), (.35, 38.7), (.1, 39.1), (.05, 40.2), (0, 40.3)], "laton", 6, x + .2, 0)
+            p.luz(x + 3, 0, 12, CALIDA, 2.5)
+            p.luz(x + 2.5, 0, 33.5, CALIDA, 1.0)
+            for y in (-10.5, 10.5):
+                p.luz(x + 3.2, y, 1.5, CALIDA, 2.0)
+        with p.en(rz=math.pi / 2 + lado * math.pi):  # costados
+            x = media
+            p.pared(31.5, [], m, x=x, y0=-fondo, y1=fondo)
+            for y in (-2.2, 0, 2.2):
+                ojival(p, y, .6, 16.4, 20.6, x, .35, "ventana", q)
+            for y in (-1.3, 1.3) if fino else ():
+                ojival(p, y, .5, 8.0, 12.4, x, .35, "plastico.cristal", q)
+            for y in (-3.0, 3.0):  # arranque de las pasarelas de acero
+                celosia(p, (x + .2, y, 24.5), (x + 5.5, y, 24.5), 1.4, 3.0, 2, .22, "metal_pintado.verdeagua")
+            p.caja(x, x + 5.5, -3.8, 3.8, 22.75, 22.95, "metal_pintado.blanco", "a")
+            p.caja(x, x + 5.5, -3.8, 3.8, 26.1, 26.3, "metal_pintado.blanco", "a")
+    rect = [(-fondo, -media), (fondo, -media), (fondo, media), (-fondo, media)]
+    for z, v in ((14.45, .3), (21.2, .35), (31.0, .7)):
+        barrido(p, [(0, z), (v, z + .3), (v, z + .65), (0, z + 1.0)], rect, q, True)
+    for i in range(17) if fino else ():  # almenas
+        y = -media + .7 + i * 1.42
+        for x in (-fondo - .45, fondo + .45):
+            if abs(y) > 4:
+                p.caja(x - .2, x + .2, y - .4, y + .4, 31.6, 32.6, q, "s")
+    barrido(p, [(.2, 31.6), (-1.4, 35.2), (-2.9, 39.4), (-3.4, 40.4), (-3.2, 40.5), (-3.2, 40.9), (-4.6, 41.2)], rect, "pizarra", True)
+    for i in range(9):
+        p.torno([(.05, 40.9), (.05, 41.8), (.13, 41.95), (0, 42.2)], "laton", 5, 0, -8 + i * 2)
+    fuste = [(2.3, 0), (2.3, 2.0), (1.95, 2.6), (1.95, 14.0), (2.25, 14.4), (2.25, 15.0), (1.85, 15.4), (1.85, 21.2), (2.1, 21.6), (2.1, 22.0), (1.8, 22.4),
+            (1.8, 31.0), (2.35, 31.6), (2.35, 32.4), (1.9, 32.6), (1.9, 35.6), (2.25, 36.0), (2.25, 36.5)]
+    fuste = fuste if fino else [(2.0, 0), (1.9, 31.0), (2.3, 31.6), (2.3, 36.5)]
+    for sx in (-1, 1):  # torreones octogonales
+        for sy in (-1, 1):
+            with p.en(sx * fondo, sy * media):
+                p.torno(fuste, m, 8 if fino else 12, giro=oct8, suave=False)
+                p.torno([(2.2, 36.5), (1.15, 40.0), (.12, 44.4)], "pizarra", 8 if fino else 12, giro=oct8, suave=False)
+                p.torno([(.1, 44.2), (.35, 44.6), (.1, 44.9), (.04, 45.9), (0, 46)], "laton", 6)
+                for k in range(8):
+                    t, c = k * math.pi / 4, math.cos(oct8)
+                    if math.cos(t) * sx + math.sin(t) * sy < .3:
+                        continue
+                    with p.en(rz=t):
+                        p.tira(-.26, .26, 1.9 * c + .03, 33.2, 35.2, "luz.calida")
+                        if fino:
+                            p.tira(-.2, .2, 1.8 * c + .03, 24.0, 28.5, "plastico.cristal")
+                            p.tira(-.2, .2, 1.95 * c + .03, 5.0, 11.5, "plastico.cristal")
+                            p.caja(1.95 * c, 1.95 * c + .1, -.45, .45, 12.0, 12.3, q, "a")
+
+
+# ---------------------------------------------------------------- pueblo de montaña y santuario
+
+@pieza("torii", .5, luz_libre=15.0)
+def torii(p):
+    m, n = "metal_pintado.torii", "metal_pintado.negro"
+    for s in (-1, 1):
+        y = s * 8.6
+        p.torno([(1.15, 0), (1.15, .5), (.95, .7)], "piedra.gris", 12, 0, y)
+        p.torno([(.86, .6), (.86, 1.5)], n, 12, 0, y)
+        p.tubo([(0, y, 1.5), (0, y - s * .35, 13.5)], [.8, .68], m, 14)
+        p.tubo([(0, y - s * .345, 13.45), (0, y - s * .35, 13.9)], [.95, .95], n, 14, "a")
+        for x in (-2.1, 2.1):  # pies auxiliares con su tejadillo
+            p.torno([(.55, 0), (.55, .35), (.42, .45)], "piedra.gris", 8, x, y)
+            p.tubo([(x, y, .4), (x * .97, y, 4.6)], .36, m, 8)
+            p.moldura([(x - .5, 4.6), (x + .5, 4.6), (x + .6, 4.75), (x, 4.95), (x - .6, 4.75)], y - .6, y + .6, n)
+        for z in (1.5, 3.5):
+            p.caja(-2.5, 2.5, y - .13, y + .13, z, z + .45, m)
+        for d in (-.95, .95):  # cuñas del travesaño
+            p.caja(-.42, .42, s * 8.33 + d - .14, s * 8.33 + d + .14, 10.95, 11.4, n)
+    p.caja(-.3, .3, -10.3, 10.3, 10.3, 11.2, m)
+    p.caja(-.25, .25, -.55, .55, 11.2, 13.45, m)
+    for x, orden in ((.345, 1), (-.345, -1)):  # tablilla central
+        a, b = sorted((x * .72, x * .99))
+        p.caja(a, b, -.85, .85, 11.35, 13.2, n)
+        p.cara([(x, -.72, 11.48), (x, .72, 11.48), (x, .72, 13.07), (x, -.72, 13.07)][::orden], "laton")
+    tramos = 12 if p.fino else 4
+    filas = [(t * 11.6, abs(t) ** 2.6) for t in (1 - 2 * i / tramos for i in range(tramos + 1))]
+    for g, z0, z1, k, mat in ((.5, 13.45, 14.25, .985, m), (.68, 14.25, 14.95, 1.0, m), (.95, 14.95, 15.25, 1.015, n)):  # dintel curvado
+        p.anillos([[(-g, y * k, z0 + s), (g, y * k, z0 + s), (g, y * k, z1 + s), (-g, y * k, z1 + s)] for y, s in filas], mat, False, "ab")
+    cable(p, (0, -7.6, 10.3), (0, 7.6, 10.3), .8, .17, "tela.blanca", 10)  # soga de paja con papeles en zigzag
+    for i in range(5) if p.fino else ():
+        y = -5.2 + i * 2.6
+        z = 10.2 - .8 * (1 - (y / 7.6) ** 2)
+        for k in range(3):
+            d = .16 * (1 if k % 2 else -1)
+            p.cara([(.02, y - .2 + d, z - .3 * k - .36), (.02, y + .2 + d, z - .3 * k - .36), (.02, y + .2, z - .3 * k), (.02, y - .2, z - .3 * k)], "plastico.blanco", doble=True)
+
+
+@pieza("farol_piedra")
+def farol_piedra(p):
+    m = "piedra.gris"
+    p.torno([(.36, 0), (.36, .1), (.3, .16), (.2, .24)], m, 6, suave=False)
+    p.torno([(.13, .22), (.115, .5), (.14, .54), (.14, .6), (.115, .64), (.125, .98)], m, 8)
+    p.torno([(.13, .96), (.27, 1.08), (.29, 1.16), (.17, 1.18)], m, 6, suave=False)
+    for i in range(6):  # caja de fuego con ventanas
+        with p.en(rz=i * math.tau / 6):
+            p.viga((.185, 0, 1.17), (.185, 0, 1.46), .05, .05, m)
+        with p.en(rz=(i + .5) * math.tau / 6):
+            p.tira(-.09, .09, .13, 1.2, 1.44, "luz.calida")
+            p.caja(.12, .165, -.09, .09, 1.17, 1.22, m, "ais")
+            p.caja(.12, .165, -.09, .09, 1.41, 1.46, m, "ait")
+    p.torno([(.17, 1.45), (.42, 1.5), (.45, 1.57), (.36, 1.6), (.18, 1.74), (.08, 1.79)], m, 6, suave=False)
+    p.torno([(.08, 1.78), (.11, 1.82), (.05, 1.86), (.09, 1.93), (.07, 2.0), (0, 2.08)], m, 8)
+    p.luz(.35, 0, 1.32, CALIDA, .4)
+
+
+def tejado(p, y0, y1, linea, grueso=.12, mat="pizarra.teja", paso=.3):
+    """Faldón de teja japonesa: `linea` va del alero a la cumbre [(x, z)…]; sirve hacia +X o hacia -X."""
+    s = 1 if linea[0][0] > linea[-1][0] else -1
+    a, b = (y0, y1) if s > 0 else (y1, y0)
+    for (x0, z0), (x1, z1) in zip(linea, linea[1:]):
+        p.cara([(x0, a, z0), (x0, b, z0), (x1, b, z1), (x1, a, z1)], mat)
+        p.cara([(x1, a, z1 - grueso), (x1, b, z1 - grueso), (x0, b, z0 - grueso), (x0, a, z0 - grueso)], "madera.oscura")
+        for y, orden in ((y0, s), (y1, -s)):
+            p.cara([(x1, y, z1 - grueso), (x0, y, z0 - grueso), (x0, y, z0), (x1, y, z1)][::orden], "madera.oscura")
+    x, z = linea[0]
+    p.cara([(x, a, z - grueso), (x, b, z - grueso), (x, b, z), (x, a, z)], "madera.oscura")
+    if not p.fino:
+        return
+    n = round((y1 - y0) / paso)
+    for i in range(n + 1):  # tejas de cobija con su remate redondo en el alero
+        y = y0 + i * (y1 - y0) / n
+        curva = [(e * -s, h) for e, h in ((.06, 0), (.035, .05), (-.035, .05), (-.06, 0))]
+        p.anillos([[(x, y - e, z + h) for e, h in curva[::-1]] for x, z in linea], mat, True, cerrado=False)
+        disco = [(x + s * .015, y + s * .055 * math.cos(t), z - .01 + .055 * math.sin(t)) for t in (k * math.tau / 5 for k in range(5))]
+        p.cara(disco, mat)
+
+
+def cumbrera(p, y0, y1, x, z, mat="pizarra.teja"):
+    antes, p.umbral = p.umbral, .1
+    p.moldura([(x - .16, z - .1), (x + .16, z - .1), (x + .13, z + .12), (x + .17, z + .14), (x + .1, z + .28), (x - .1, z + .28), (x - .17, z + .14), (x - .13, z + .12)], y0, y1, mat)
+    p.umbral = antes
+    for y in (y0, y1):  # remates de los extremos
+        p.caja(x - .2, x + .2, y - .06, y + .06, z - .12, z + .42, mat)
+        p.caja(x - .3, x + .3, y - .05, y + .05, z - .12, z + .08, mat)
+
+
+def shoji(p, a, b, c, d, x, hojas=2, barras=3, filas=4):
+    """Correderas de papel con retícula de madera."""
+    ancho = (b - a) / hojas
+    if not p.fino:
+        p.tira(a, b, x, c, d, "ventana")
+        return
+    for i in range(hojas):
+        y, k = a + i * ancho, x - .04 * (i % 2)
+        p.marco(y, y + ancho, c, d, k, "madera.oscura", [y + ancho * j / barras for j in range(1, barras)], [c + .45 + (d - c - .45) * j / filas for j in range(filas)], .05, .035)
+        p.caja(k, k + .02, y + .05, y + ancho - .05, c + .05, c + .43, "madera", "a")
+
+
+def cuerpo(p, x0, x1, y0, y1, z0, alto, mat, bajo=1.45):
+    """Costados y trasera de una casa de entramado: enlucido, tablas abajo y postes vistos."""
+    for giro, x, a, b in ((math.pi / 2, y1, -x1, -x0), (math.pi, -x0, -y1, -y0), (-math.pi / 2, -y0, x0, x1)):
+        with p.en(rz=giro):
+            p.pared(alto, [], mat, x=x, y0=a, y1=b, z0=z0, cortes=(bajo,) if p.fino else ())
+            if not p.fino:
+                continue
+            p.caja(x, x + .03, a, b, z0, bajo, "madera.gris", "as")
+            n = max(2, round((b - a) / 1.8))
+            for i in range(n + 1):
+                y = a + .07 + i * (b - a - .14) / n
+                p.caja(x, x + .055, y - .07, y + .07, z0, alto, "madera.oscura", "ast")
+            for z in (bajo, bajo + 1.1):
+                p.caja(x, x + .045, a, b, z, z + .12, "madera.oscura", "a")
+            if giro != math.pi:
+                m = (a + b) / 2
+                p.marco(m - .75, m + .55, bajo + .12, bajo + 1.1, x + .02, "madera.oscura", (m - .1,), (), .06, .05)
+
+
+def hastiales(p, x0, x1, y0, y1, z, m, cumbre, vuelo, alero, mat):
+    """Testeros triangulares con vigas vistas y tapajuntas bajo el vuelo del tejado."""
+    w = (x1 - x0) / 2
+    for y, s in ((y0, -1), (y1, 1)):
+        q = [(x0, y, z), (x1, y, z), (x1, y, z + .3), (m + w * .55, y, z + (cumbre - z) * .42), (m, y, cumbre - .12), (m - w * .55, y, z + (cumbre - z) * .42), (x0, y, z + .3)]
+        p.cara(q if s < 0 else q[::-1], mat)
+        c, d = sorted((y, y + s * .06))
+        for h, k in ((z + .2, .74), (z + .85, .34)):
+            p.caja(m - w * k, m + w * k, c, d, h, h + .14, "madera.oscura")
+        p.caja(m - .07, m + .07, c, d, z, cumbre - .2, "madera.oscura", "st")
+        g = y + s * (vuelo - .04)
+        for k in (-1, 1):
+            p.viga((m, g, cumbre - .12), (m + k * (w + .75) * .55, g, z + (cumbre - z) * .39 - .12), .05, .22, "madera.oscura", "ab")
+            p.viga((m + k * (w + .75) * .54, g, z + (cumbre - z) * .39 - .11), (m + k * (w + .72), g, alero - .1), .05, .2, "madera.oscura", "ab")
+
+
+@pieza("casa_madera_1", .16)
+def casa_madera_1(p):
+    x0, x1, y0, y1, h, e = -3.6, 1.9, -4.5, 4.5, 3.3, "enlucido.crema"
+    cuerpo(p, x0, x1, y0, y1, .5, h, e)
+    p.caja(x0 + .1, x1 - .1, y0 + .1, y1 - .1, -.3, .5, "piedra.gris", "st")
+    p.pared(h, [(-4.3, .9, .55, 2.45), (1.2, 2.9, .3, 2.45), (3.2, 4.2, 1.35, 2.35)], e, .16, "madera.oscura", x=x1, y0=y0, y1=y1, z0=.3, cortes=(2.8,) if p.fino else ())
+    shoji(p, -4.3, .9, .55, 2.45, x1 - .08, 4)
+    shoji(p, 1.2, 2.9, .3, 2.45, x1 - .08, 2, 5, 1)
+    p.marco(3.2, 4.2, 1.35, 2.35, x1 - .1, "madera.oscura")
+    for i in range(9):  # celosía de la ventana
+        y = 3.27 + i * .108
+        p.caja(x1 - .02, x1 + .03, y - .018, y + .018, 1.35, 2.35, "madera.oscura", "ast")
+    for y in (-4.43, .98, 1.12, 2.98, 3.12, 4.43):
+        p.caja(x1, x1 + .06, y - .07, y + .07, .3, h, "madera.oscura", "ast")
+    p.caja(x1, x1 + .05, y0, y1, 2.47, 2.62, "madera.oscura", "a")
+    p.caja(x1, x1 + .03, 3.05, y1, .3, 1.3, "madera.gris", "as")
+    # porche con tarima
+    for i in range(6) if p.fino else ():
+        p.caja(x1 + .02 + i * .19, x1 + .2 + i * .19, y0, 1.0, .46, .5, "madera", "as")
+    p.caja(x1, x1 + 1.14, y0, 1.0, .32, .46, "madera.oscura", "at" if p.fino else "a")
+    for y in (-4.4, -2.6, -.8, .95, 3.0, 4.4):
+        p.caja(x1 + .98, x1 + 1.15, y - .085, y + .085, .1, 2.62, "madera", "st")
+        p.caja(x1 + .9, x1 + 1.22, y - .16, y + .16, -.3, .12, "piedra.gris", "s")
+    p.caja(x1 + .98, x1 + 1.15, y0 - .2, y1 + .2, 2.58, 2.76, "madera")
+    for i in range(16):
+        y = y0 + .1 + i * .586
+        p.viga((x1, y, 3.0), (x1 + 1.6, y, 2.62), .055, .08, "madera", "b")
+    tejado(p, y0 - .4, y1 + .4, [(x1 + 1.75, 2.72), (x1 + .9, 2.92), (x1 - .02, 3.24)])
+    p.caja(x1 + .2, x1 + .95, 1.5, 2.6, -.2, .28, "piedra.gris", "s")
+    # cubierta a dos aguas, algo cóncava
+    m = (x0 + x1) / 2
+    p.pared(3.6, [], e, x=x1, y0=y0, y1=y1, z0=h)
+    with p.en(rz=math.pi):
+        p.pared(3.6, [], e, x=-x0, y0=-y1, y1=-y0, z0=h)
+    for s in (-1, 1):
+        borde = (x1 if s > 0 else x0) + s * .75
+        tejado(p, y0 - .7, y1 + .7, [(borde, 3.5), (m + (borde - m) * .55, 4.35), (m, 5.75)])
+    hastiales(p, x0, x1, y0, y1, h, m, 5.7, .7, 3.5, "enlucido.blanco")
+    cumbrera(p, y0 - .72, y1 + .72, m, 5.72)
+    farolillo(p, x1 + 1.05, 2.05, 2.2, .2)
+    for i in range(3) if p.fino else ():  # leña apilada
+        for k in range(5):
+            y, z = 3.25 + k * .2 + (i % 2) * .1, .1 + i * .17
+            p.tubo([(x1 + .1, y, z), (x1 + .5, y, z)], .095, "corteza", 6, "b")
+    p.luz(x1 + .8, -2.0, 2.2, CALIDA, .5)
+
+
+@pieza("casa_madera_2", .16)
+def casa_madera_2(p):
+    x0, x1, y0, y1, e = -3.4, 2.4, -3.6, 3.6, "enlucido.ocre"
+    cuerpo(p, x0, x1, y0, y1, .3, 3.2, e)
+    p.caja(x0 + .1, x1 - .1, y0 + .1, y1 - .1, -.3, .3, "piedra.gris", "st")
+    p.pared(3.2, [(-3.4, -.3, .4, 2.4), (.1, 1.9, .3, 2.4), (2.2, 3.4, .9, 2.3)], e, .18, "madera.oscura", x=x1, y0=y0, y1=y1, z0=0)
+    p.marco(-3.4, -.3, .4, 2.4, x1 - .15, "madera.oscura", (-2.4, -1.35), (), .06, .05)
+    for i in range(22):  # celosía saliente de listones
+        y = -3.36 + i * .1415
+        p.caja(x1 + .06, x1 + .1, y - .025, y + .025, .42, 2.4, "madera", "ast")
+    for z in (.4, 1.4, 2.36):
+        p.caja(x1, x1 + .12, -3.45, -.25, z, z + .07, "madera.oscura", "a")
+    shoji(p, .1, 1.9, .3, 2.4, x1 - .1, 2, 4, 4)
+    p.marco(2.2, 3.4, .9, 2.3, x1 - .12, "madera.oscura", (2.8,), (1.6,), .05, .05)
+    p.caja(x1, x1 + .03, 2.05, y1, 0, .85, "madera.gris", "as")
+    for y in (-3.53, -.18, .02, 1.98, 2.12, 3.53):
+        p.caja(x1, x1 + .06, y - .07, y + .07, 0, 3.2, "madera.oscura", "ast")
+    if p.fino:
+        p.tubo([(x1 + .14, .05, 2.3), (x1 + .14, 1.95, 2.3)], .018, "madera", 5)
+        with p.en(x1 + .02):
+            flecos(p, .13, .1, 1.9, 1.75, 2.29, 4, "tela.indigo")
+    p.caja(x1 - .1, x1 + .6, .1, 1.9, -.2, .2, "piedra.gris", "as")
+    for i in range(13):
+        y = y0 + .1 + i * .58
+        p.viga((x1, y, 2.95), (x1 + 1.15, y, 2.68), .05, .08, "madera", "b")
+    tejado(p, y0 - .35, y1 + .35, [(x1 + 1.3, 2.78), (x1 + .5, 3.06), (x1 - .56, 3.5)])
+    a1 = x1 - .55  # planta alta retranqueada
+    p.pared(5.5, [(-3.0, -.4, 3.85, 4.95), (.4, 3.0, 3.85, 4.95)], "enlucido.blanco", .15, "madera.oscura", x=a1, y0=y0, y1=y1, z0=3.2)
+    for a in (-3.0, .4):
+        shoji(p, a, a + 2.6, 3.85, 4.95, a1 - .08, 2, 4, 2)
+        for z in (3.68, 4.35):
+            p.caja(a1 + (.3 if z > 4 else 0), a1 + .36, a - .1, a + 2.7, z, z + .07, "madera.oscura")
+        for i in range(12):
+            y = a - .07 + i * .249
+            p.caja(a1 + .31, a1 + .35, y - .02, y + .02, 3.75, 4.35, "madera.oscura", "ast")
+    for y in (-3.53, -.2, .2, 3.53):
+        p.caja(a1, a1 + .05, y - .07, y + .07, 3.4, 5.5, "madera.oscura", "ast")
+    cuerpo(p, x0, a1, y0, y1, 3.2, 5.5, "enlucido.blanco", 4.0)
+    m = (x0 + a1) / 2
+    for s in (-1, 1):
+        borde = (a1 if s > 0 else x0) + s * .8
+        tejado(p, y0 - .6, y1 + .6, [(borde, 5.36), (m + (borde - m) * .55, 6.02), (m, 7.15)])
+    hastiales(p, x0, a1, y0, y1, 5.5, m, 7.1, .6, 5.36, "enlucido.blanco")
+    cumbrera(p, y0 - .62, y1 + .62, m, 7.12)
+    for y in (2.05, -.1):
+        farolillo(p, x1 + .55, y, 2.2, .19)
+    p.rotulo(x1 + 1.1, -1.3, 1.3, 2.98, 3.42, "madera.oscura", .06)
+    for y in (-1.2, 1.2):
+        p.viga((x1 + .3, y, 3.15), (x1 + 1.05, y, 3.15), .05, .05, "madera.oscura")
+    p.luz(x1 + .8, 1.0, 2.1, CALIDA, .6)
+
+
+@pieza("pilar_viaducto", altura=7.0)
+def pilar_viaducto(p):
+    m, b = "hormigon", 1.05
+    p.prisma([(-1.6, -2.2), (1.6, -2.2), (1.6, 2.2), (-1.6, 2.2)], 0, .35, m)
+    planta = [(.95 * math.copysign(abs(math.cos(t)) ** .45, math.cos(t)), 1.35 * math.copysign(abs(math.sin(t)) ** .45, math.sin(t))) for t in (i * math.tau / 24 for i in range(24))]
+    p.anillos([[(x, y, z) for x, y in planta] for z in (.35, 1.2, 3.0, 4.6)], m)
+    perfil = [(-7.2, 5.95), (-1.35, 4.3), (1.35, 4.3), (7.2, 5.95), (7.2, 6.7), (-7.2, 6.7)]  # capitel en martillo
+    for a, c in ((-7.2, -4), (-4, -1.35), (-1.35, 1.35), (1.35, 4), (4, 7.2)):
+        bajo = [4.3 if abs(y) < 1.4 else 4.3 + (abs(y) - 1.35) * 1.65 / 5.85 for y in (a, c)]
+        q = [(a, bajo[0]), (c, bajo[1]), (c, 6.7), (a, 6.7)]
+        p.cara([(b, y, z) for y, z in q], m)
+        p.cara([(-b, y, z) for y, z in q[::-1]], m)
+    for (ya, za), (yb, zb) in zip(perfil, perfil[1:] + perfil[:1]):
+        p.cara([(-b, ya, za), (-b, yb, zb), (b, yb, zb), (b, ya, za)], m)
+    for y in (-6, -3, 0, 3, 6):  # apoyos de neopreno
+        for x in (-.55, .55):
+            p.caja(x - .3, x + .3, y - .35, y + .35, 6.7, 6.85, m, "s")
+            p.caja(x - .24, x + .24, y - .28, y + .28, 6.85, 7.0, "goma", "s")
+    p.tubo([(1.12, .5, 6.7), (1.12, .5, 4.6), (1.02, .5, 4.1), (1.02, .5, .35)], .08, "plastico.gris", 7)
+    p.caja(.94, 1.0, -.6, .3, .5, 1.9, "metal_pintado.amarillo", "a")
+    for i in range(3):
+        z = .55 + i * .45
+        p.cara([(1.004, -.6, z), (1.004, .3, z + .2), (1.004, .3, z + .42), (1.004, -.6, z + .22)], "plastico.negro")
+    for y in (-3.2, 3.2):
+        p.caja(b, b + .15, y - .3, y + .3, 5.8, 6.0, "metal_pintado.gris", "a")
+        p.caja(b + .15, b + .16, y - .27, y + .27, 5.82, 5.98, "luz.ambar", "a")
+        p.luz(b + .5, y, 5.7, AMBAR, .7)
+
+
+# ---------------------------------------------------------------- árboles
+
+def bulto(p, azar, c, r, h, mat, n=6, medios=(-.45, .45)):
+    """Masa interior de un lóbulo de copa: poliedro irregular que tapa el cielo por detrás de las hojas."""
+    giro = azar.random()
+    anillos = []
+    for q in medios:
+        k = math.sqrt(1 - q * q)
+        anillos.append([c + Vector((k * r * w * math.cos(t), k * r * w * math.sin(t), (q + azar.uniform(-.2, .2)) * h))
+                        for t, w in ((giro + (m + azar.uniform(-.25, .25)) * math.tau / n, azar.uniform(.7, 1.15)) for m in range(n))])
+    abajo, arriba = c - Vector((0, 0, h * .8)), c + Vector((azar.uniform(-.2, .2) * r, azar.uniform(-.2, .2) * r, h))
+    for m in range(n):
+        k = (m + 1) % n
+        p.cara([abajo, anillos[0][k], anillos[0][m]], mat, UNO[:3])
+        p.cara([anillos[-1][m], anillos[-1][k], arriba], mat, UNO[:3])
+        for a, b in zip(anillos, anillos[1:]):
+            p.cara([a[m], a[k], b[k]], mat, UNO[:3])
+            p.cara([a[m], b[k], b[m]], mat, UNO[:3])
+
+
+def copa(p, azar, lobulos, cuantas, talla, mats, fina=True):
+    """Bultos oscuros en cada lóbulo (centro, radio, alto) y encima ramilletes sueltos que rompen la silueta."""
+    total = sum(r * r for _, r, _ in lobulos)
+    for n, (c, r, h) in enumerate(lobulos):
+        k = .74 if fina else 1.0
+        bulto(p, azar, c, r * k, h * k, mats[2] if fina or n % 3 == 0 else mats[0], 5 if fina else 4, (0,))
+        for _ in range(round(cuantas * r * r / total)):
+            for _ in range(8):
+                f = Vector((azar.gauss(0, 1), azar.gauss(0, 1), azar.gauss(.2, 1))).normalized()
+                q = c + Vector((f.x * r, f.y * r, f.z * h)) * azar.uniform(.74, .98)
+                if not any(m != n and ((q - o).x ** 2 + (q - o).y ** 2) / a ** 2 + ((q - o).z / b) ** 2 < .5 for m, (o, a, b) in enumerate(lobulos)):
+                    break
+            fuera = Vector((f.x / r, f.y / r, f.z / h)).normalized()
+            lado = fuera.cross(Vector((azar.uniform(-1, 1), azar.uniform(-1, 1), azar.uniform(-1, 1)))).normalized()
+            d = (lado + fuera * azar.uniform(-.05, .75) + Vector((0, 0, azar.uniform(-.5, .2)))).normalized()
+            e = fuera.cross(d).normalized()
+            w = talla * azar.uniform(.6, 1.35)
+            p.cara([q - e * w * .3, q + d * w * .75, q + e * w * .34 + d * w * azar.uniform(-.1, .3)], mats[azar.random() < (.7 if f.z > 0 else .3)], UNO[:3])
+
+
+def arbol(nombre, semilla, tronco, r, alcance, sube, radio, chato, mats, corteza, cuantas=420, talla=.5, troncos=1, alcorque=False):
+    """Árbol de hoja ancha: tronco, ramas maestras, ramas menores y un lóbulo de copa en cada punta."""
+    def crece(p):
+        azar, fino = random.Random(semilla), p.fino
+        p.umbral, p.fino = 0, True
+        lobulos, medio = [], tronco + sube * .75
+        p.centro = (0, 0, medio)
+        n = 6 if fino else 3
+        for k in range(troncos):
+            t = k * math.tau / troncos + .6
+            pie = Vector((math.cos(t), math.sin(t), 0)) * (r * .9 if troncos > 1 else 0)
+            fin = pie * 5 + Vector((azar.uniform(-.15, .15), azar.uniform(-.15, .15), tronco))
+            linea = [pie - Vector((0, 0, .3)), pie.lerp(fin, .12), pie.lerp(fin, .55) + Vector((azar.uniform(-.1, .1), azar.uniform(-.1, .1), 0)), fin]
+            p.tubo(linea if fino else [linea[0], fin + Vector((0, 0, sube * .55))], [r * 1.75, r * 1.05, r * .9, r * .78] if fino else [r * 1.2, r * .8], corteza, n)
+            ramas = (5 if troncos == 1 else 3)
+            for i in range(ramas):
+                a = t + (i + azar.uniform(-.3, .3)) * math.tau / ramas
+                recto = i == ramas - 1 and troncos == 1  # una guía central
+                fuera = alcance * azar.uniform(.36, .6) * (.25 if recto else 1)
+                codo = fin + Vector((math.cos(a) * fuera, math.sin(a) * fuera, sube * azar.uniform(.38, .6) * (1.45 if recto else 1)))
+                if fino:
+                    p.tubo([fin - Vector((0, 0, .12)), fin.lerp(codo, .5) + Vector((0, 0, -.06 * sube)), codo], [r * .62, r * .45, r * .3], corteza, 4)
+                for j in (-1, 1):
+                    b = a + j * azar.uniform(.35, .75)
+                    punta = codo + Vector((math.cos(b) * alcance * .42, math.sin(b) * alcance * .42, sube * azar.uniform(.12, .5)))
+                    if fino:
+                        p.tubo([codo, punta], [r * .28, r * .08], corteza, 3)
+                    w = radio * azar.uniform(.8, 1.25)
+                    lobulos.append((punta, w, w * chato * azar.uniform(.85, 1.2)))
+        w = radio * 1.15
+        lobulos.append((Vector((0, 0, tronco + sube * (.95 if troncos == 1 else .8))), w, w * chato))
+        if fino:
+            if alcorque:
+                p.cara([(-.6, -.6, .012), (.6, -.6, .012), (.6, .6, .012), (-.6, .6, .012)], "tierra")
+            copa(p, azar, lobulos, cuantas, talla, mats)
+        else:
+            copa(p, azar, lobulos, 14 if troncos == 1 else 4, talla * 1.6, mats, False)
+    REGISTRO[nombre] = (crece, {}, {})
+    REGISTRO[nombre + "_lejos"] = (crece, {}, {"fino": False})
+
+
+arbol("arbol_urbano_1", 4, 2.9, .17, 2.3, 2.6, 1.2, .85, ("hojas", "hojas.clara", "hojas.sombra"), "corteza.platano", talla=.62, alcorque=True)
+arbol("arbol_urbano_2", 9, 2.6, .13, 1.5, 3.1, .95, 1.1, ("hojas", "hojas.clara", "hojas.sombra"), "corteza", talla=.52, alcorque=True)
+arbol("arce_1", 21, 1.3, .12, 2.5, 1.9, 1.05, .5, ("hojas.arce", "hojas.arce2", "hojas.arce_sombra"), "corteza", cuantas=350, talla=.54, troncos=2)
+arbol("arce_2", 33, 1.7, .15, 2.5, 2.4, 1.15, .6, ("hojas.arce2", "hojas.arce", "hojas.arce_sombra"), "corteza", talla=.54)
+
+
+def cedro(nombre, semilla, alto, r, vuelo, desde, pisos, por_piso):
+    """Cedro japonés: tronco recto y frondas caídas en pisos desiguales."""
+    def crece(p):
+        azar, fino = random.Random(semilla), p.fino
+        p.umbral, p.fino = 0, True
+        p.centro = (0, 0, alto * .42)
+        eje = [Vector((0, 0, -.35)), Vector((0, 0, .5)), Vector((azar.uniform(-.15, .15), azar.uniform(-.15, .15), alto * .5)), Vector((0, 0, alto * .97))]
+        p.tubo(eje if fino else [eje[0], eje[3]], [r * 1.7, r, r * .62, .03] if fino else [r, .03], "corteza.cedro", 7 if fino else 3)
+        faldas, lados = (7, 6) if fino else (7, 7)  # masa interior: faldas de borde quebrado, a distinta altura cada pico
+        for i in range(faldas):
+            f = i / faldas
+            z, paso = desde + (alto - desde) * f, (alto - desde) / faldas
+            w = vuelo * (1 - f) ** .8 * min(1, .75 + f * 1.7) * (.6 if fino else 1.0) + .1
+            punta = Vector((0, 0, min(alto * 1.01, z + paso * 1.75)))
+            orla = [Vector((k * math.cos(t), k * math.sin(t), z + azar.uniform(-.3, .3) * paso - (.35 * w if m % 2 == 0 else 0)))
+                    for m, t, k in ((m, i * 2.4 + (m + azar.uniform(-.2, .2)) * math.pi / lados, w * (azar.uniform(.8, 1.25) if m % 2 == 0 else azar.uniform(.5, .68))) for m in range(lados * 2))]
+            for m in range(lados * 2):
+                p.cara([orla[m], orla[(m + 1) % (lados * 2)], punta], "hojas.cedro" if fino or (m // 2 + i) % 3 else "hojas.cedro2", UNO[:3])
+        if not fino:
+            return
+        plantas, ramas, dientes = pisos, por_piso, 4
+        for i in range(plantas):
+            f = i / (plantas - 1)
+            z = desde + (alto * .93 - desde) * f ** .92
+            largo = vuelo * ((1 - f) ** .72 * min(1, .72 + f * 1.8) + .14)
+            n = max(3, round(ramas * (1.15 - .5 * f)))
+            giro = i * 2.4
+            for k in range(n):
+                t = giro + (k + azar.uniform(-.3, .3)) * math.tau / n
+                w = largo * azar.uniform(.62, 1.22)
+                d = Vector((math.cos(t), math.sin(t), 0))
+                lado = Vector((-d.y, d.x, 0))
+                a = Vector((0, 0, z + azar.uniform(-.35, .35)))
+                alza = (.32 * f - .1) * w
+                codo, punta = a + d * w * .55 + Vector((0, 0, alza)), a + d * w + Vector((0, 0, alza - .34 * w))
+                g = .5 * (.55 + .55 * (1 - f)) * (vuelo / 2.8)
+                for j in range(dientes):  # dientes a los dos lados del nervio, cada vez más cortos
+                    u, v = j / dientes, (j + 1.25) / dientes
+                    en = lambda q: a.lerp(codo, q / .55) if q < .55 else codo.lerp(punta, (min(q, 1.1) - .55) / .45)
+                    b, c = en(u + .08), en(v)
+                    for s in (-1, 1):
+                        ancho = g * (1.25 - .55 * u) * azar.uniform(.8, 1.3)
+                        fuera = b.lerp(c, .85) + lado * s * ancho * 1.25 + d * ancho * .5 + Vector((0, 0, -ancho * azar.uniform(.45, .95)))
+                        mat = "hojas.cedro2" if azar.random() < .2 + .35 * u else "hojas.cedro"
+                        p.cara([b, fuera, c] if s < 0 else [b, c, fuera], mat, UNO[:3])
+        for k in range(3):  # guía
+            t = k * 2.1
+            p.cara([(.13 * math.cos(t), .13 * math.sin(t), alto * .9), (.13 * math.cos(t + 2.1), .13 * math.sin(t + 2.1), alto * .9), (0, 0, alto * 1.02)], "hojas.cedro2", UNO[:3])
+    REGISTRO[nombre] = (crece, {}, {})
+    REGISTRO[nombre + "_lejos"] = (crece, {}, {"fino": False})
+
+
+cedro("cedro_1", 2, 15.5, .31, 2.7, 2.2, 14, 5)
+cedro("cedro_2", 7, 11.5, .24, 2.3, 1.0, 13, 5)
 
 
 # ---------------------------------------------------------------- láminas y calles de prueba
@@ -2924,6 +3583,32 @@ def calle(estilo, ruta):
     render(ruta, (-1.2, -4, 1.9), (.4, 30, 5.2), focal=24, ancho=1600, alto=900, exposicion=1.2)
 
 
+def monte(ruta):
+    """Carretera de montaña de prueba: santuario, pueblo y bosque."""
+    azar = random.Random(3)
+    suelo(-4, 4, -10, 160, 0, "asfalto")
+    suelo(-70, 70, -10, 160, -.05, "tierra")
+    for i in range(420):
+        lado, y = azar.choice((-1, 1)), azar.uniform(-4, 150)
+        x = 8 + azar.random() ** 1.6 * 50
+        if 14 < y < 62 and x < 17:
+            continue
+        nombre = f"cedro_{azar.randint(1, 2)}" if azar.random() < .6 else f"arce_{azar.randint(1, 2)}"
+        o = copia(nombre + ("_lejos" if y > 60 or x > 30 else ""), lado * x, y, -.25, luces=False)
+        o.matrix_world = o.matrix_world @ Matrix.Rotation(azar.random() * 6.28, 4, "Z") @ Matrix.Scale(azar.uniform(.8, 1.35), 4)
+    for i in range(4):
+        copia("torii", 0, 66 + i * 15, 0, -math.pi / 2, luces=False)
+        for lado in (-1, 1):
+            foco((lado * 5.5, 64 + i * 15, 1), (1, .44, .18), 500)
+            copia("farol_piedra", lado * 6, 58 + i * 15, 0, math.pi if lado > 0 else 0, potencia=30)
+    for i in range(3):
+        for lado in (-1, 1):
+            copia(f"casa_madera_{1 + (i + (lado > 0)) % 2}", lado * 10.5, 20 + i * 15, 0, math.pi if lado > 0 else 0, potencia=130)
+            foco((lado * 5, 13 + i * 15, 5), CALIDA, 250)
+    foco((0, 2, 2), (.9, .95, 1), 400)
+    render(ruta, (-1, -4, 1.9), (.4, 30, 4.6), focal=26, ancho=1600, alto=900, exposicion=1.2)
+
+
 def decorado(estilo, borde, azar):
     """Mobiliario de la calle de prueba, con lo que haya hecho."""
     planes = {"tokio": [("poste_cables", 18, 9), ("farola_tokio", 18, 0), ("bici", 13, 4), ("vending", 26, 15), ("furgoneta", 30, 20), ("moto", 21, 12)],
@@ -2953,6 +3638,8 @@ def principal():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     if "--calle" in argumentos:
         i = argumentos.index("--calle")
+        if argumentos[i + 1] == "monte":
+            return monte(argumentos[i + 2])
         return calle(argumentos[i + 1], argumentos[i + 2])
     nombres = list(REGISTRO)
     if "--solo" in argumentos:
@@ -2977,7 +3664,9 @@ def principal():
         return None
     ruta = os.path.join(AQUI, "..", "assets", "juego", "ciudad.pack")
     os.makedirs(os.path.dirname(ruta), exist_ok=True)
-    empaquetar.guardar(ruta, {n: [crea(n)[0]] for n in nombres}, MATERIALES, datos, sin_oclusion=CRISTALES)
+    temporal = ruta + ".tmp"  # el juego puede estar leyendo el bueno
+    empaquetar.guardar(temporal, {n: [crea(n)[0]] for n in nombres}, MATERIALES, datos, sin_oclusion=CRISTALES)
+    os.replace(temporal, ruta)
     print(f"{os.path.normpath(ruta)}: {os.path.getsize(ruta) / 1024:.0f} KB, {len(nombres)} piezas")
 
 

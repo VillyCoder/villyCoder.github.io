@@ -23,13 +23,15 @@ const SPRITE_FLOATS = 12; // posición y tamaño, color, movimiento y forma
 const MARK_FLOATS = 7;
 const REGIONS = 72; // recortes del atlas de rótulos que caben en el sombreador
 const BEAM_SIZE = 1024;
+const TREE = /^(cedro|arce|arbol)/;
+const SMALL_THINGS_FAR = 130; // m: más allá no se pintan papeleras, conos y demás
 const WHEEL_RADIUS = 0.335;
 // el orden es el de las capas que espera glsl/world.js
 const MATERIALS = ['hormigon', 'ladrillo', 'piedra', 'enlucido', 'azulejo', 'madera', 'metal_pintado', 'galvanizado', 'asfalto', 'acera', 'tierra', 'corteza', 'pizarra', 'adoquin', 'hierba'];
 
 /** Lo que cambia entre un ordenador y un móvil. */
 export const TIERS = {
-  pc: { samples: 4, lights: 12, reflectionSteps: 34, reflectionGrowth: 1.17, blurSamples: 9, occlusionSamples: 10, carLights: 7, skinScale: 2, materialSize: 1024, mirrorSize: 256, near: 95, far: 520, maxPixels: 2_300_000, mirrorEvery: 1, beamShadows: true },
+  pc: { samples: 4, lights: 12, reflectionSteps: 24, reflectionGrowth: 1.25, blurSamples: 9, occlusionSamples: 10, carLights: 7, skinScale: 2, materialSize: 1024, mirrorSize: 256, near: 42, far: 520, maxPixels: 1_850_000, mirrorEvery: 1, beamShadows: true },
   movil: { samples: 2, lights: 4, reflectionSteps: 12, reflectionGrowth: 1.45, blurSamples: 4, occlusionSamples: 0, carLights: 3, skinScale: 1, materialSize: 512, mirrorSize: 128, near: 36, far: 260, maxPixels: 850_000, mirrorEvery: 2, beamShadows: false },
 };
 
@@ -40,7 +42,8 @@ const linear = hex => toRgb(hex).map(v => (v / 255) ** 2);
 export async function makeEngine(canvas, tier, onProgress = () => {}) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('Este navegador no tiene WebGL2');
-  if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) {
+  const hasFloat = gl.getExtension('EXT_color_buffer_float');
+  if (!hasFloat && !gl.getExtension('EXT_color_buffer_half_float')) {
     throw new Error('Esta tarjeta gráfica no puede pintar en alto rango');
   }
   const anisotropy = gl.getExtension('EXT_texture_filter_anisotropic');
@@ -51,7 +54,6 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
     LIGHTS: tier.lights,
     REGIONS,
     OCCLUSION_SAMPLES: Math.max(1, tier.occlusionSamples),
-    EXPOSURE: '2.0',
     REFLECTION_STEPS: tier.reflectionSteps,
     REFLECTION_GROWTH: tier.reflectionGrowth.toFixed(3),
     BLUR_SAMPLES: tier.blurSamples,
@@ -127,7 +129,8 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
   const programs = Object.fromEntries(linking.map(([name, linked]) => [name, finish(linked)]));
 
   /* ---------- Texturas y lienzos intermedios ---------- */
-  function makeTexture({ width, height, format = gl.RGBA16F, levels = 1, filter = gl.LINEAR, target = gl.TEXTURE_2D }) {
+  const LIGHT = hasFloat ? gl.R11F_G11F_B10F : gl.RGBA16F; // luz sin transparencia: la mitad de memoria que RGBA16F
+  function makeTexture({ width, height, format = LIGHT, levels = 1, filter = gl.LINEAR, target = gl.TEXTURE_2D }) {
     const texture = gl.createTexture();
     gl.bindTexture(target, texture);
     gl.texStorage2D(target, levels, format, width, height);
@@ -183,21 +186,21 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
   /** Lienzos del tamaño de la imagen; se rehacen al cambiarlo. */
   let targets = null;
   function makeTargets(width, height) {
-    const maxSamples = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES)[0] ?? 0;
+    const maxSamples = gl.getInternalformatParameter(gl.RENDERBUFFER, LIGHT, gl.SAMPLES)[0] ?? 0;
     const samples = Math.min(tier.samples, maxSamples);
-    const colorBuffer = makeRenderbuffer(gl.RGBA16F, width, height, samples);
+    const colorBuffer = makeRenderbuffer(LIGHT, width, height, samples);
     const depthBuffer = makeRenderbuffer(gl.DEPTH_COMPONENT24, width, height, samples);
     const scene = makeFramebuffer(() => {
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, colorBuffer);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthBuffer);
     });
-    // la escena ya resuelta: una copia para reflejar y otra final
-    const resolved = [6, 1].map(levels => {
+    // la escena ya resuelta: una copia para reflejar, con su profundidad, y la final
+    const resolved = [6, 1].map((levels, i) => {
       const color = makeTexture({ width, height, levels });
-      const depth = makeTexture({ width, height, format: gl.DEPTH_COMPONENT24, filter: gl.NEAREST });
+      const depth = i ? null : makeTexture({ width, height, format: gl.DEPTH_COMPONENT24, filter: gl.NEAREST });
       const framebuffer = makeFramebuffer(() => {
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color, 0);
-        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
+        if (depth) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
       });
       return { color, depth, framebuffer };
     });
@@ -316,19 +319,31 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
     let data = new Float32Array(INSTANCE_FLOATS * 4096);
     let draws = [];
     return {
-      /** Junta las copias de las casillas que ve `frustum`; las de más allá de `near` van con menos detalle. */
+      /** Junta las copias que ve `frustum`: a más de `near` metros, con menos detalle; lo menudo, solo de cerca. */
       gather(frustum, eye, near, far) {
         const groups = new Map();
         let total = 0;
+        const add = (name, items) => {
+          if (!groups.has(name)) groups.set(name, []);
+          groups.get(name).push(items);
+          total += items.length;
+        };
         for (const cell of stage.cells) {
           const [x, y, z] = cell.center;
-          const distance = Math.hypot(x - eye[0], y - eye[1], z - eye[2]) - cell.radius;
-          if (distance > far || !frustum.every(([a, b, c, d]) => a * x + b * y + c * z + d > -cell.radius)) continue;
+          const distance = Math.hypot(x - eye[0], y - eye[1], z - eye[2]);
+          if (distance - cell.radius > far || !frustum.every(([a, b, c, d]) => a * x + b * y + c * z + d > -cell.radius)) continue;
           for (const { name, items } of cell.groups) {
-            const key = distance > near && cityPieces[`${name}_lejos`] ? `${name}_lejos` : name;
-            if (!groups.has(key)) groups.set(key, []);
-            groups.get(key).push(items);
-            total += items.length;
+            const hasFar = `${name}_lejos` in cityPieces;
+            const limit = hasFar ? near : name.endsWith('_lejos') ? Infinity : SMALL_THINGS_FAR;
+            const rest = hasFar ? `${name}_lejos` : null;
+            if (distance + cell.radius < limit) add(name, items);
+            else if (distance - cell.radius > limit) rest && add(rest, items);
+            else {
+              for (let i = 0; i < items.length; i += INSTANCE_FLOATS) {
+                const isNear = Math.hypot(items[i] - eye[0], items[i + 1] - eye[1], items[i + 2] - eye[2]) < limit;
+                if (isNear || rest) add(isNear ? name : rest, items.subarray(i, i + INSTANCE_FLOATS));
+              }
+            }
           }
         }
         if (total > data.length) data = new Float32Array(total * 1.5);
@@ -340,14 +355,16 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
             data.set(items, offset);
             offset += items.length;
           }
-          draws.push({ piece: cityPieces[name], start: start * 4, count: (offset - start) / INSTANCE_FLOATS });
+          draws.push({ piece: cityPieces[name], isTree: TREE.test(name), start: start * 4, count: (offset - start) / INSTANCE_FLOATS });
         }
         gl.bindVertexArray(null);
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
         gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, offset), gl.STREAM_DRAW);
       },
-      draw(program) {
-        for (const { piece, start, count } of draws) {
+      /** `leaves`: solo los árboles (true), solo lo demás (false) o todo. */
+      draw(program, leaves) {
+        for (const { piece, isTree, start, count } of draws) {
+          if (leaves !== undefined && leaves !== isTree) continue;
           gl.bindVertexArray(piece.array);
           gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
           for (let i = 0; i < 3; i++) {
@@ -547,7 +564,7 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const settings = { ...view, uEye: eye, uMirror: mirrors[readyMirror].texture, uOcclusion: white, uCarCount: 0, uLightLimit: 4 };
     const frustum = frustumOf(camera);
-    mirrorCrowd.gather(frustum, eye, 14, 180);
+    mirrorCrowd.gather(frustum, eye, 0, 180);
     drawWorld(camera, frustum, settings, mirrorCrowd);
     drawChunks(stage.asphalt, frustum, programs.world);
     drawSky(right, up, forward, settings);
@@ -567,18 +584,21 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, beamTarget);
     gl.viewport(0, 0, BEAM_SIZE, BEAM_SIZE);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    beamCrowd.gather(frustum, eye, 30, 75);
-    drawDepth(camera, frustum, beamCrowd, cars.filter(other => other !== player), true);
+    beamCrowd.gather(frustum, eye, 12, 75);
+    drawDepth(camera, eye, frustum, beamCrowd, cars.filter(other => other !== player), true);
     return camera;
   }
-  function drawDepth(camera, frustum, people, cars, isFar) {
-    const { depth, carDepth } = programs;
+  function drawDepth(camera, eye, frustum, people, cars, isFar) {
+    const { depth, leafDepth, carDepth } = programs;
     gl.colorMask(false, false, false, false);
     depth.use();
     depth.set({ uCamera: camera });
     if (!isFar) drawChunks(stage.asphalt, frustum, depth);
     drawChunks(stage.ground, frustum, depth);
-    people.draw(depth);
+    people.draw(depth, false);
+    leafDepth.use();
+    leafDepth.set({ uCamera: camera, uEye: eye });
+    people.draw(leafDepth, true);
     carDepth.use();
     carDepth.set({ uCamera: camera });
     for (const c of cars) if (!c.ghost) for (const part of isFar ? partsOf(c, true) : c.parts) drawPart(carDepth, part);
@@ -603,7 +623,7 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
   }
 
   /** Copia lo pintado hasta ahora a una textura que se pueda leer. */
-  function resolve({ framebuffer, color }, { withMips = false, buffers = gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT } = {}) {
+  function resolve({ framebuffer, color }, { withMips = false, buffers = gl.COLOR_BUFFER_BIT } = {}) {
     const { width, height, scene } = targets;
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, scene);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, framebuffer);
@@ -712,13 +732,14 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, targets.scene);
     gl.viewport(0, 0, width, height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    drawDepth(camera, frustum, crowd, cars, false);
+    drawDepth(camera, view.eye, frustum, crowd, cars, false);
+    // esta profundidad ya es la definitiva y sirve a todo lo que viene después
+    resolve(before, { buffers: gl.DEPTH_BUFFER_BIT });
     if (tier.occlusionSamples) {
-      resolve(before, { buffers: gl.DEPTH_BUFFER_BIT });
       common.uOcclusion = updateOcclusion(view, width / height);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, targets.scene);
-      gl.viewport(0, 0, width, height);
     }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, targets.scene);
+    gl.viewport(0, 0, width, height);
 
     for (const c of cars) {
       const program = dressCar(c, { ...common, uCamera: camera });
@@ -754,10 +775,8 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
       gl.bindVertexArray(markStream.array);
       gl.drawArrays(gl.TRIANGLES, 0, marks.count);
     }
-    resolve(final);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, targets.scene);
     programs.sprite.use();
-    programs.sprite.set({ ...common, uCamera: camera, uRight: right, uUp: up, uDepth: final.depth, uPixel: [1 / width, 1 / height] });
+    programs.sprite.set({ ...common, uCamera: camera, uRight: right, uUp: up, uDepth: before.depth, uPixel: [1 / width, 1 / height] });
     gl.bindVertexArray(haloStream.array);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, stage.haloCount);
     if (sprites.count) {
@@ -777,10 +796,11 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
     programs.develop.set({
       uImage: final.color,
       uBloom: targets.bloom[0].color,
-      uDepth: final.depth,
+      uDepth: before.depth,
       uReproject: multiply(previousCamera ?? camera, invert(camera)),
       uLens: [previousCamera ? lens.blur : 0, lens.aberration, time % 100, lens.nitro],
       uTint: tint,
+      uExposure: map.exposure ?? 2,
       uPixel: [1 / width, 1 / height],
     });
     drawFullscreen();

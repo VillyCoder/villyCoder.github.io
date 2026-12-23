@@ -126,14 +126,14 @@ export function buildCity(track, kit) {
         const side = i % 2 ? 1 : -1;
         const m = facing(z, side, options.away ?? edge + 0.7, 0.1);
         const isThere = put(name, m, { power: 0 });
-        const [reach, height] = [options.reach ?? 2.2, options.height ?? 7];
-        if (isThere) light(at(m, reach, height - 0.35, 0), typeof color === 'function' ? color(i) : color, power, { down: true, range: options.range, halo: 0.9 });
+        const head = kit.data[name]?.luces?.[0][0] ?? [2.2, 6.6, 0];
+        if (isThere) light(at(m, head[0], head[1] - 0.2, 0), typeof color === 'function' ? color(i) : color, power, { down: true, range: options.range, halo: 0.9 });
       }, gap / 2);
     lamp('farola_tokio', 24, ['street', 'arcade', 'market'], i => (i % 4 ? WARM : COLD), 150, { range: 26 });
-    lamp('farola_londres', 17, ['embankment', 'whitehall', 'southbank'], [1, 0.72, 0.42], 220, { reach: 0, height: 5, range: 20 });
-    lamp('farola_londres', 15, ['riverbridge'], [1, 0.76, 0.48], 200, { reach: 0, height: 5, range: 20, away: edge + 2.6 });
-    lamp('farola_autopista', 30, ['highway', 'bridge'], SODIUM, 330, { reach: 3, height: 9.5, range: 38 });
-    lamp('farola_puerto', 28, ['docks', 'cranes', 'warehouse'], i => (i % 3 ? SODIUM : COLD), 260, { reach: 1.4, height: 9, range: 34 });
+    lamp('farola_londres', 17, ['embankment', 'whitehall', 'southbank'], [1, 0.72, 0.42], 220, { range: 20 });
+    lamp('farola_londres', 15, ['riverbridge'], [1, 0.76, 0.48], 200, { range: 20, away: edge + 2.6 });
+    lamp('farola_autopista', 30, ['highway', 'bridge'], SODIUM, 620, { range: 42 });
+    lamp('farola_puerto', 28, ['docks', 'cranes', 'warehouse'], i => (i % 3 ? SODIUM : COLD), 620, { range: 40 });
     lamp('farola_tokio', 46, ['forest'], COLD, 130, { range: 25 });
     lamp('farola_tokio', 28, ['village'], WARM, 120, { range: 24 });
     along(7, ['tunnel'], z => both(side => {
@@ -169,7 +169,8 @@ export function buildCity(track, kit) {
       for (let f = 0; f < floors; f++) put(`${style}_piso_${floorKind(k, f)}${suffix}`, shifted(m, 0, GROUND_FLOOR + f * FLOOR, z), { tint, lit, power: 0 });
       put(`${style}_remate_${top}${suffix}`, shifted(m, 0, height, z), { tint, lit, power: 0 });
     }
-    // costados con ventanas sueltas, trasera lisa y azotea
+    // costados y trasera con ventanas, menos en Londres, donde la medianera es de ladrillo liso
+    const isBlind = style === 'londres' && !isFar;
     const wall = { londres: M.brick, moderno: M.concrete }[style] ?? M.plaster;
     const wallColor = tint.map(v => Math.sqrt(v) * 255);
     const p = (x, y, z) => at(m, x, y, z);
@@ -178,9 +179,10 @@ export function buildCity(track, kit) {
       const q = [p(end > 0 ? 0 : d, 0, end * w), p(end > 0 ? d : 0, 0, end * w), p(end > 0 ? d : 0, height, end * w), p(end > 0 ? 0 : d, height, end * w)];
       ground.quad(...q, wallColor, wall, [[0, 0], [depth, 0], [depth, height], [0, height]]);
       for (let x = BAY / 2 + 0.6; x < depth - BAY / 2; x += BAY) {
-        for (let f = 0; f < floors; f++) if (random() < 0.5) put(`${style}_piso_${main}_lejos`, shifted(m, -x, GROUND_FLOOR + f * FLOOR, end * (w + 0.02), (end * Math.PI) / 2), { tint, lit, power: 0 });
+        for (let f = 0; f < floors; f++) if (!isBlind) put(`${style}_piso_${main}_lejos`, shifted(m, -x, GROUND_FLOOR + f * FLOOR, end * (w + 0.15), (end * Math.PI) / 2), { tint, lit, power: 0 });
       }
     });
+    if (isFar) for (let k = 0; k < bays; k++) for (let f = 0; f < floors; f++) put(`${style}_piso_${main}_lejos`, shifted(m, -depth - 0.15, GROUND_FLOOR + f * FLOOR, (k - (bays - 1) / 2) * BAY, Math.PI), { tint, lit, power: 0 });
     ground.quad(p(d, 0, w), p(d, 0, -w), p(d, height, -w), p(d, height, w), wallColor, wall, [[0, 0], [width, 0], [width, height], [0, height]]);
     ground.quad(p(0, height, w), p(0, height, -w), p(d, height, -w), p(d, height, w), '#8a8884', M.concrete, [[0, 0], [width, 0], [width, depth], [0, depth]]);
     if (!isFar) put(`cubierta_trastos_${1 + Math.floor(random() * 3)}`, shifted(m, -depth / 2, height, 0), { power: 0 });
@@ -491,7 +493,7 @@ export function buildCity(track, kit) {
   }
 
   /* ---------- Puerto ---------- */
-  const CONTAINERS = ['#a8432e', '#2f5f8a', '#3d7355', '#b8862c', '#7d8086', '#7a3448', '#cfcabd', '#2f4a68', '#8a5a34'].map(linear);
+  const CONTAINERS = ['#a8432e', '#2f5f8a', '#3d7355', '#b8862c', '#7d8086', '#7a3448', '#cfcabd', '#2f4a68', '#8a5a34'].map(hex => linear(hex).map(v => v * 1.8));
   function buildDocks() {
     both(side => {
       along(13, ['docks', 'cranes'], z => {

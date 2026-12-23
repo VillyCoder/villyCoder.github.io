@@ -244,10 +244,17 @@ def giro(eje, grados):
     return np.array({"x": [[1, 0, 0], [0, c, -s], [0, s, c]], "y": [[c, 0, s], [0, 1, 0], [-s, 0, c]], "z": [[c, -s, 0], [s, c, 0], [0, 0, 1]]}[eje])
 
 
+def pares_unicos(e):
+    """np.unique por filas de dos enteros, mucho más rápido con una sola clave."""
+    base = int(e.max()) + 1 if len(e) else 1
+    clave, inverso = np.unique(e[:, 0] * base + e[:, 1], return_inverse=True)
+    return np.stack([clave // base, clave % base], 1), inverso.reshape(-1)
+
+
 def _aristas(f):
     """Aristas únicas y, para cada triángulo, el índice de (01, 12, 20)."""
     e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1)
-    unicas, inverso = np.unique(e, axis=0, return_inverse=True)
+    unicas, inverso = pares_unicos(e)
     return unicas, inverso.reshape(3, -1).T
 
 
@@ -299,7 +306,7 @@ def partir(m, campo, zona=None, finura=0):
     a, b, c = f[fila, sola], f[fila, (sola + 1) % 3], f[fila, (sola + 2) % 3]
     pares = np.sort(np.concatenate([np.stack([a, b], 1), np.stack([a, c], 1)]), 1)
     if len(pares):
-        unicos, inverso = np.unique(pares, axis=0, return_inverse=True)
+        unicos, inverso = pares_unicos(pares)
         p, q = unicos.T
         t = (d[p] / (d[p] - d[q]))[:, None]
         nuevos = m.V[p] * (1 - t) + m.V[q] * t
@@ -438,9 +445,8 @@ def copiar_normales(s, m):
 def bordes(m, elegir):
     """Aristas abiertas (a, b), en el sentido de su triángulo, cuyos dos extremos cumplen `elegir(V)`."""
     e = np.concatenate([m.F[:, [0, 1]], m.F[:, [1, 2]], m.F[:, [2, 0]]])
-    clave = np.sort(e, 1)
-    _, inverso, veces = np.unique(clave, axis=0, return_inverse=True, return_counts=True)
-    libre = e[veces[inverso.reshape(-1)] == 1]
+    _, inverso = pares_unicos(np.sort(e, 1))
+    libre = e[np.bincount(inverso)[inverso] == 1]
     si = elegir(m.V)
     return libre[si[libre].all(1)]
 
@@ -753,10 +759,10 @@ def embudo(d, escala, centro=None):
 
 def abultar(m, campo, direccion=None):
     """Desplaza la chapa por campo(V, N) a lo largo de la normal o de una dirección fija."""
-    n = m.por_vertice()
+    n, centro = m.por_vertice(), np.abs(m.V[:, 1]) < 1e-6
     d = campo(m.V, n)[:, None]
     m.V = m.V + d * (n if direccion is None else np.array(direccion, float))
-    m.V[np.abs(m.V[:, 1]) < 1e-6, 1] = 0
+    m.V[centro, 1] = 0  # el centro no se mueve de lado o las dos mitades se separan
 
 
 def aletin(m, x0, labio, plano=0.03, caida=0.17, z0=RADIO, r0=PASO, tope=9.0):
@@ -1062,7 +1068,7 @@ def carroceria(f, lejos=False):
     ruedas = [(x, r) for x, r in ((f["front"], f.get("paso", PASO)), (f["rear"], f.get("paso", PASO)))]
     b = fina
     for x, r in ruedas:
-        _, b = recortar(b, Forma("lado", circulo(x, RADIO, r, 72)), 0, 1)
+        _, b = recortar(b, Forma("lado", circulo(x, RADIO, r, 24 if lejos else 72)), 0, 0 if lejos else 1)
     ventanas = [Forma(v, redondear(p, r), EN_CABINA[v]) for v, p, r in f["ventanas"]]
 
     def incrustar(forma, crece, hunde, mat, objetivo, color=None, menos=None):
@@ -1075,7 +1081,8 @@ def carroceria(f, lejos=False):
         return q.pintar(mat, color)
 
     # ventanas: junta negra al ras y cristal un poco más hundido
-    for forma, tris in zip(ventanas, (260, 420, 300, 120)):
+    for forma in ventanas:
+        tris = {"lado": 260, "frente": 420, "detras": 300}[forma.vista]
         _, b = recortar(b, forma, 0.015, 1)
         if lejos:
             medio.append(incrustar(forma, 0.02, 0.0015, "cristal", tris))
@@ -1096,11 +1103,11 @@ def carroceria(f, lejos=False):
     huecos = []
     for d in f["huecos"]:
         forma = Forma(d["vista"], d["puntos"] if d.get("listo") else redondear(d["puntos"], d.get("radio", 0.02)), d.get("zona"))
-        _, b = recortar(b, forma, 0, 1 if d.get("grande") else 2)
+        _, b = recortar(b, forma, 0, 0 if lejos else 1 if d.get("grande") else 2)
         huecos.append((d, forma))
 
     # chapa: se corta por donde cambia la vista de la pintura para que el vinilo no haga dientes
-    b = aligerar(b, 1500 if lejos else f.get("tris", 5200))
+    b = aligerar(b, 1000 if lejos else f.get("tris", 5200))
     copiar_normales(b, fina)
     nv = np.zeros_like(b.V)
     for k in range(3):
@@ -1119,6 +1126,15 @@ def carroceria(f, lejos=False):
     _, uno = np.unique(np.round(b.V, 6), axis=0, return_index=True)  # vuelve a soldar los trozos
     _, inv = np.unique(np.round(b.V, 6), axis=0, return_inverse=True)
     b.V, b.F = b.V[uno], inv.reshape(-1)[b.F]
+    if "bicolor" in f:  # bajos en negro satinado, como los cupés de los 80
+        abajo, encima = partir(b, lambda v: v[:, 2] - f["bicolor"])
+        for q in (abajo, encima):
+            copiar_normales(q, fina)
+        uv = [uv_pintura(q, q.E) for q in (abajo, encima)]
+        abajo.UV, encima.UV = uv
+        b = unir([abajo.pintar("plastico"), encima])
+        _, uno, inv = np.unique(np.round(b.V, 6), axis=0, return_index=True, return_inverse=True)
+        b.V, b.F, b.UV = b.V[uno], inv.reshape(-1)[b.F], None
     chapa = [b, b.reflejo()]
     for q in chapa:
         q.UV = uv_pintura(q, q.E)
@@ -1133,7 +1149,7 @@ def carroceria(f, lejos=False):
     es_arco = lambda v: np.min([np.abs(np.hypot(v[:, 0] - x, v[:, 2] - RADIO) - r) for x, r in ruedas], 0) < 0.006
     es_hueco = lambda v: np.min([np.abs(h.distancia(v)) for _, h in huecos], 0) < 0.004
     bajo = bordes(b, lambda v: (v[:, 2] < 0.36) & ~(es_arco(v) & (v[:, 2] > 0.21)) & (v[:, 1] >= 0) & ~es_hueco(v))
-    medio.append(extruir(b.V, bajo, [lambda v: np.stack([v[:, 0], v[:, 1] * 0, np.full(len(v), 0.15)], 1)], "bajos")[0])
+    medio.append(extruir(b.V, bajo, [lambda v: np.stack([v[:, 0], v[:, 1] * 0, v[:, 2] - 0.01], 1)], "bajos")[0])
     entero.append(bloque((f["front"] - f["rear"] + 1.0, 1.02, 0.03), "bajos").mover(a=((f["front"] + f["rear"]) / 2, 0, 0.165)))
 
     # huecos: faros, bocas, pilotos y tomas
@@ -1143,11 +1159,14 @@ def carroceria(f, lejos=False):
             raise ValueError(f"hueco sin borde: {d['puntos'][:2]}")
         rumbo = np.array({"frente": (-1, 0, 0), "detras": (1, 0, 0), "lado": (0, -1, 0), "arriba": (0, 0, -1)}[d["vista"]], float)
         hondo, k = d["hondo"], d.get("encoge", 0.93)
-        labio, (v, inv) = extruir(b.V, borde, [embudo(rumbo * 0.005, 0.992)] if not lejos else [embudo(rumbo * 0.002, 0.999)], "pintura")
+        labio, (v, inv) = extruir(b.V, borde, [embudo(rumbo * 0.005, 0.992)] if not lejos else [embudo(rumbo * 0.002, 0.999)], "plastico" if v_media(b, borde) < f.get("bicolor", 0) else "pintura")
         pared, (v, inv) = extruir(v, inv, [embudo(rumbo * hondo, k)], d.get("pared", "plastico"), d.get("color_pared"))
         medio += [labio, pared, tapar(v, inv, d.get("fondo", "rejilla"), d.get("color_fondo"))]
         if "lente" in d:
-            (medio if lejos else cristal).append(incrustar(forma, 0.001, 0.0035, "cristal", d.get("tris_lente", 200), d["lente"]))
+            if not (lejos and "zonas" in d):
+                (medio if lejos else cristal).append(incrustar(forma, 0.001, 0.0035, "cristal", d.get("tris_lente", 200), d["lente"]))
+        for mat, puntos, color in d.get("zonas", []):  # secciones de piloto: trozos de la propia chapa hundidos
+            medio.append(incrustar(Forma(d["vista"], redondear(puntos, 0.012)), 0, 0.004 if lejos else 0.014, mat, 60, color))
         for op in d.get("opticas", []):
             tipo, y, z, r = op[:4]
             p, _ = posar(d["vista"], y, z)
@@ -1162,13 +1181,16 @@ def carroceria(f, lejos=False):
 
     datos = {"faros": [], "pilotos": [], "escapes": []}
     for d, _ in huecos:
-        for op in d.get("opticas", []):
+        centros = [("piloto", *np.mean(puntos, 0)) for mat, puntos, _ in d.get("zonas", []) if mat == "piloto"]
+        for op in [*d.get("opticas", []), *centros]:
             p, _ = posar(d["vista"], op[1], op[2])
             for s in (1, -1):
                 datos["faros" if op[0] == "proyector" else "pilotos"].append([float(p[0]), float(p[2]), float(-s * p[1])])
 
     camino = max(encadenar(fina.V, bordes(fina, lambda v: v[:, 2] < 0.36)), key=len)
     camino = camino if camino[0, 0] > 0 else camino[::-1]
+    centro = np.nonzero(camino[:, 1] < 1e-6)[0]  # el corte por el centro del coche no es borde bajo
+    camino = camino[max([i for i in centro if camino[i, 0] > 0], default=0):min([i for i in centro if camino[i, 0] < 0], default=len(camino)) + 1]
     f["equipar"](f, fina, posar, camino, medio, entero, cristal, datos, lejos)
     if not lejos:
         a, c = habitaculo(f, fina, ventanas, posar)
@@ -1176,6 +1198,10 @@ def carroceria(f, lejos=False):
         entero += c
     opaco = chapa + espejo(medio) + entero
     return opaco, espejo(cristal), datos
+
+
+def v_media(m, aristas):
+    return m.V[np.unique(aristas), 2].mean()
 
 
 def bajos_carbono(f, camino, medio, lejos, labio=None, talon=None, luz=True):
@@ -1282,7 +1308,7 @@ def radio_llanta(angulo, estaciones, bisel=0.3, torcer=0.0):
 
 def rueda(estilo, lejos=False):
     h = ANCHO_RUEDA / 2
-    n = 22 if lejos else 48
+    n = 18 if lejos else 48
     piezas = [neumatico(n, lejos)]
     hondo = {"multi": 0.045, "doble": 0.055, "malla": 0.06, "estrella": 0.095}[estilo]  # garganta
     yc = -h + hondo
@@ -1434,7 +1460,9 @@ def principal():
     for nombre in args or FICHAS:
         objetos, datos[nombre] = piezas_de(nombre)
         piezas.update({k: [o] for k, o in objetos.items()})
-    empaquetar.guardar(salida, piezas, {k: v[0] for k, v in MATERIALES.items()}, datos, rayos=48, alcance=0.8, sin_oclusion=("cristal",))
+    temporal = salida + ".tmp"
+    empaquetar.guardar(temporal, piezas, {k: v[0] for k, v in MATERIALES.items()}, datos, rayos=48, alcance=0.8, sin_oclusion=("cristal",))
+    os.replace(temporal, salida)  # el juego nunca ve un paquete a medias
     print(f"{salida}: {os.path.getsize(salida) / 1024:.0f} KB")
 
 
@@ -1521,6 +1549,152 @@ def equipar_kitsune(f, fina, posar, camino, medio, entero, cristal, datos, lejos
     limpias(posar, [((0.50, 0.872), (-0.02, 0.885)), ((-0.06, 0.872), (-0.50, 0.90))], entero)
 
 
+def difusor(cola, media, entero, lejos, subida=0.262, aletas=5):
+    entero.append(placa([(cola + 0.60, 0.135), (cola - 0.01, subida), (cola - 0.01, subida + 0.014), (cola + 0.60, 0.155)], media * 2, "xz", "carbono"))
+    for y in np.linspace(-media * 0.96, media * 0.96, 3 if lejos else aletas):
+        entero.append(placa([(cola + 0.45, 0.115), (cola - 0.03, 0.150), (cola - 0.045, subida), (cola + 0.40, 0.19)], 0.010, "xz", "carbono").mover(a=(0, y, 0)))
+
+
+def escapes(sitios, r, entero, datos, lejos, color=(0.42, 0.40, 0.40)):
+    for x, y, z in sitios:
+        entero.append(escape((x, y, z), r, 8 if lejos else 20, color=color))
+        datos["escapes"].append([x, z, -y])
+
+
+def equipar_raijin(f, fina, posar, camino, medio, entero, cristal, datos, lejos):
+    bajos_carbono(f, camino, medio, lejos,
+                  labio=lambda t: [(-0.12, 0.205), (0.003, 0.198), (0.012, 0.120), (0.050, 0.108), (0.050, 0.094), (-0.12, 0.090)],
+                  talon=lambda t: [(-0.10, 0.225), (0.004, 0.215), (0.012, 0.135), (0.034, 0.118), (0.034, 0.100), (-0.10, 0.094)])
+    cola = -2.24
+    difusor(cola, 0.60, entero, lejos, aletas=7)
+    escapes([(cola - 0.05, s * y, 0.262) for s in (-1, 1) for y in (0.36, 0.475)], 0.047, entero, datos, lejos, (0.34, 0.36, 0.44))
+    # alerón alto de dos planos con soportes anchos en los extremos
+    x, z, n = -2.03, 1.262, 5 if lejos else 9
+    entero.append(ala(x, z, 0.80, 0.25, 7, 3 if lejos else 7, n=n))
+    if not lejos:
+        entero.append(ala(x - 0.12, z + 0.050, 0.79, 0.095, 24, 5, n=6))
+    for s in (-1, 1):
+        entero.append(placa(redondear([(x + 0.14, z - 0.055), (x + 0.13, z + 0.035), (x - 0.17, z + 0.095), (x - 0.18, z - 0.035)], 0.015, 2), 0.010, "xz", "carbono").mover(a=(0, s * 0.805, 0)))
+        entero.append(placa(redondear([(x + 0.20, 0.93), (x + 0.07, z - 0.02), (x - 0.06, z - 0.02), (x - 0.02, 0.93)], 0.012, 2), 0.026, "xz", "pintura").mover(a=(0, s * 0.62, 0)))
+    retrovisor((0.56, 0.865, 0.985), (0.13, 0.19, 0.125), medio, (0.52, 0.735, 0.925), lejos=lejos)
+    entero.append(matricula((-2.262, 0, 0.50), 2, False))
+    datos["matricula"] = [-2.262, 0.50, 0]
+    if lejos:
+        return
+    intercooler(2.13, 0.45, 0.215, 0.42, 7, entero)
+    lamas(posar, "arriba", [(1.33 - 0.055 * k, 0.33) for k in range(4)], 0.20, medio, 30, 0.045, 0.026)
+    manilla(posar, -0.50, 0.765, medio)
+    limpias(posar, [((0.54, 0.925), (-0.02, 0.94)), ((-0.06, 0.925), (-0.54, 0.955))], entero)
+
+
+def toma_capo(posar, x0, x1, media, alto, medio, lejos):
+    """Toma de aire sobre el capó: boca abierta delante y lomo que muere hacia el parabrisas."""
+    s = []
+    for t in (0, 0.12, 0.35, 0.65, 1.0):
+        x = x0 + (x1 - x0) * t
+        h = alto * (1 - t**2) + 0.002
+        w = media * (1 - 0.10 * t)
+        base = [posar("arriba", x, y)[0][2] for y in (0, w * 0.75, w)]
+        s.append([(x, 0, base[0] + h), (x, w * 0.75, base[1] + h), (x, w * 0.92, base[2] + h * 0.88), (x, w, base[2] + h * 0.45), (x + 0.012 * (1 - t), w * 1.04, base[2] - 0.004)])
+    s = np.array(s)
+    lomo = barrido(s, "pintura", cerrada=False, tapas=False, grados=50)
+    if lomo.caras()[:, 2].sum() < 0:
+        lomo.voltear()
+    medio.append(lomo)
+    # labio de la boca y garganta negra
+    b0 = s[0]
+    c = np.array([x0, 0, b0[-1, 2] + alto * 0.45])
+    dentro = c + (b0 - c) * (1, 0.90, 0.76)
+    aro = barrido([b0, dentro + (0.004, 0, 0)], "pintura", cerrada=False, tapas=False)
+    fondo = barrido([dentro + (0.004, 0, 0), dentro * (1, 0.78, 1) + (-0.12, 0, -0.03)], "bajos", cerrada=False, tapas=False)
+    for q, d in ((aro, (1, 0, 0)), (fondo, (0, 0, -1))):
+        if (q.caras() @ np.array(d)).sum() < 0:
+            q.voltear()
+        medio.append(q)
+    x = x0 - 0.115
+    p = [(x, 0, b0[-1, 2] - 0.03), (x, media * 0.8, b0[-1, 2] - 0.03), (x, media * 0.8, b0[0, 2] - 0.012), (x, 0, b0[0, 2] - 0.012)]
+    medio.append(Malla(p, [(0, 1, 2), (0, 2, 3)], "rejilla").suavizar())
+
+
+def equipar_hayabi(f, fina, posar, camino, medio, entero, cristal, datos, lejos):
+    bajos_carbono(f, camino, medio, lejos,
+                  labio=lambda t: [(-0.12, 0.235), (0.003, 0.228), (0.008, 0.145), (0.040, 0.132), (0.040, 0.118), (-0.12, 0.114)],
+                  talon=lambda t: [(-0.10, 0.24), (0.004, 0.23), (0.014, 0.160), (0.030, 0.140), (0.030, 0.118), (-0.10, 0.112)])
+    cola = -2.2
+    difusor(cola, 0.52, entero, lejos, 0.27)
+    escapes([(cola - 0.05, y, 0.275) for y in (-0.47, -0.36)], 0.048, entero, datos, lejos)
+    toma_capo(posar, 1.36, 0.98, 0.30, 0.085, medio, lejos)
+    # alerón de rally: plano ancho sobre pedestales que siguen hasta los extremos
+    x, z = -1.97, 1.345
+    entero.append(ala(x, z, 0.74, 0.30, 6, 3 if lejos else 7, n=5 if lejos else 9))
+    entero.append(ala(x + 0.02, 1.165, 0.66, 0.17, 4, 3, n=5))
+    for s in (-1, 1):
+        entero.append(placa(redondear([(x + 0.21, 0.965), (x + 0.17, z + 0.02), (x - 0.13, z + 0.060), (x - 0.175, z + 0.045), (x - 0.10, 0.965)], 0.02, 2), 0.024, "xz", "pintura").mover(giro("x", s * 4)).mover(a=(0, s * 0.78, 0)))
+    retrovisor((0.62, 0.85, 1.02), (0.13, 0.18, 0.13), medio, (0.58, 0.725, 0.955), lejos=lejos)
+    entero.append(matricula((-2.218, 0, 0.545), 2, False))
+    datos["matricula"] = [-2.218, 0.545, 0]
+    for x0 in (f["front"], f["rear"]):  # faldillas
+        medio.append(placa([(0.70, 0.075), (0.925, 0.075), (0.925, 0.29), (0.70, 0.29)], 0.006, "yz", "goma", (0.35, 0.008, 0.008)).mover(a=(x0 - PASO - 0.045, 0, 0)))
+    if lejos:
+        return
+    intercooler(2.08, 0.40, 0.235, 0.45, 7, entero)
+    toma_techo = suave((0.24, 0.30, 0.05), "pintura", nivel=2, pliegue=0.4, deformar=lambda a, b, c: (a, b * (1 if a > 0 else 0.8), c if a > 0 or c < 0 else c * 0.2))
+    toma_techo.UV = None
+    entero.append(toma_techo.mover(a=(0.10, 0, 1.412)))
+    entero.append(bloque((0.01, 0.23, 0.024), "bajos", bisel=0.002).mover(a=(0.212, 0, 1.418)))
+    manilla(posar, -0.13, 0.815, medio)
+    manilla(posar, -0.93, 0.835, medio)
+    limpias(posar, [((0.54, 0.965), (-0.02, 0.98)), ((-0.06, 0.965), (-0.54, 0.99))], entero)
+    medio.append(tubo(doblar([(2.12, 0.33, 0.19), (2.225, 0.33, 0.19), (2.225, 0.33, 0.13), (2.12, 0.33, 0.13)], 0.02, 3), 0.007, "plastico", (0.6, 0.02, 0.01), 5))
+
+
+def aletin_atornillado(posar, x0, sale, medio, lejos, techo, ancho=0.092):
+    """Aletín de goma postizo, con su pestaña y sus tornillos."""
+    s, tornillos = [], []
+    for g in np.linspace(-14, 194, 9 if lejos else 27):
+        c, t = math.cos(math.radians(g)), math.sin(math.radians(g))
+        fuera = min(PASO + ancho, (techo - RADIO) / max(t, 0.01))  # que no se monte en el capó
+        def chapa(r):
+            return posar("lado", x0 + r * c, max(RADIO + r * t, 0.225))[0][1]
+        y1, y0 = chapa(fuera), chapa(PASO + 0.012)
+        en = lambda r, y: (x0 + r * c, y, RADIO + r * t)
+        s.append([en(fuera, y1 - 0.004), en(fuera - 0.002, y1 + 0.007), en(PASO + (fuera - PASO) * 0.72, y1 + 0.011), en(PASO + (fuera - PASO) * 0.60, y1 + 0.022),
+                  en(PASO + 0.014, sale - 0.004), en(PASO + 0.002, sale), en(PASO - 0.003, sale - 0.006), en(PASO - 0.003, y0 - 0.02), en(PASO + 0.03, y0 - 0.02)])
+    medio.append(barrido(s, "plastico", grados=38))
+    if not lejos:
+        for g in np.linspace(5, 175, 8):
+            c, t = math.cos(math.radians(g)), math.sin(math.radians(g))
+            fuera = min(PASO + ancho, (techo - RADIO) / max(t, 0.01))
+            r = PASO + (fuera - PASO) * 0.85
+            y = posar("lado", x0 + fuera * c, max(RADIO + fuera * t, 0.225))[0][1] + 0.009
+            medio.append(torno([(0.0085, 0), (0.0085, 0.004), (0.005, 0.0065), (0, 0.0065)], 6, "cromo", (0.5, 0.5, 0.52), eje="y").orientar(True, (0, -0.1, 0)).suavizar(25).mover(a=(x0 + r * c, y, RADIO + r * t)))
+
+
+def equipar_onibi(f, fina, posar, camino, medio, entero, cristal, datos, lejos):
+    bajos_carbono(f, camino, medio, lejos,
+                  labio=lambda t: [(-0.12, 0.225), (0.003, 0.218), (0.006, 0.130), (0.048, 0.122), (0.048, 0.110), (-0.12, 0.106)],
+                  talon=lambda t: [(-0.10, 0.225), (0.004, 0.215), (0.012, 0.140), (0.030, 0.128), (0.030, 0.108), (-0.10, 0.102)])
+    for x0 in (f["front"], f["rear"]):
+        aletin_atornillado(posar, x0, 0.905, medio, lejos, 0.775)
+    escapes([(-2.14, y, 0.235) for y in (-0.50, -0.40)], 0.043, entero, datos, lejos)
+    # cola de pato
+    s = []
+    for y in np.linspace(-0.715, 0.715, 5 if lejos else 13):
+        k = abs(y / 0.715)**4
+        z = 0.875 - 0.012 * k
+        s.append([(-1.80, y, z + 0.012), (-1.92, y, z + 0.030), (-2.03, y, z + 0.075 - 0.02 * k), (-2.115 + 0.03 * k, y, z + 0.128 - 0.045 * k), (-2.125 + 0.03 * k, y, z + 0.118 - 0.045 * k), (-2.07, y, z + 0.02), (-2.055, y, z - 0.02), (-1.82, y, z - 0.02)])
+    entero.append(barrido(s, "carbono", grados=30))
+    retrovisor((0.60, 0.80, 0.925), (0.10, 0.16, 0.105), medio, (0.52, 0.70, 0.875), lejos=lejos)
+    entero.append(matricula((-2.110, 0, 0.555), 1, False))
+    datos["matricula"] = [-2.110, 0.555, 0]
+    if lejos:
+        return
+    intercooler(2.0, 0.36, 0.25, 0.35, 4, entero)
+    manilla(posar, -0.36, 0.755, medio, 0.12)
+    limpias(posar, [((0.50, 0.90), (0.0, 0.91)), ((-0.05, 0.90), (-0.50, 0.92))], entero)
+    medio.append(tubo(doblar([(2.02, 0.42, 0.20), (2.125, 0.42, 0.20), (2.125, 0.42, 0.14), (2.02, 0.42, 0.14)], 0.02, 3), 0.007, "plastico", (0.6, 0.02, 0.01), 5))
+
+
 FICHAS = {
     "kitsune": dict(
         front=1.3, rear=-1.24, track=0.8, llanta="multi", pinza=(0.6, 0.35, 0.02), equipar=equipar_kitsune,
@@ -1564,6 +1738,134 @@ FICHAS = {
                   [(1.655, 0.60), (1.74, 0.655)], [(-1.60, 0.585), (-1.80, 0.59), (-2.02, 0.60), (-2.03, 0.65)], [(-1.93, 0.80), (-1.90, 0.90)]],
             arriba=[[(0.90, 0.64), (1.30, 0.665), (1.70, 0.62), (1.93, 0.50), (2.04, 0.30), (2.075, 0)], [(-1.76, 0), (-1.75, 0.52), (-1.82, 0.62), (-2.10, 0.60)]],
             detras=[[(0.31, 0.60), (0.31, 0.84), (0.33, 0.88)], [(0, 0.60), (0.88, 0.60)]], derecha=[aro_junta(-1.30, 0.775, 0.065)]),
+    ),
+    "raijin": dict(
+        front=1.36, rear=-1.33, track=0.82, nivel=4, llanta="doble", pinza=(0.55, 0.40, 0.03), equipar=equipar_raijin,
+        ancho=[(2.1, 0.86), (1.7, 0.915), (1.36, 0.925), (0.75, 0.90), (0, 0.89), (-0.7, 0.90), (-1.33, 0.93), (-1.8, 0.925), (-2.15, 0.895)],
+        bajo=[(2.2, 0.185), (1.36, 0.17), (0, 0.16), (-1.33, 0.18), (-2.24, 0.24)],
+        hombro=[(2.1, 0.665), (1.75, 0.745), (1.36, 0.80), (0.8, 0.82), (0, 0.835), (-0.7, 0.86), (-1.33, 0.90), (-1.8, 0.915), (-2.2, 0.91)],
+        centro=[(2.2, 0.675), (1.9, 0.75), (1.5, 0.82), (1.1, 0.868), (0.88, 0.895), (0, 0.92), (-1, 0.94), (-1.6, 0.955), (-2.0, 0.962), (-2.25, 0.955)],
+        filas=[(0, 0.06), (0.09, 0.028), (0.34, 0.012), (0.56, 0.004), (0.76, 0.0), (0.92, 0.012), (1.0, 0.05)],
+        delante=[(2.17, 0.16), (2.225, 0.19), (2.26, 0.28), (2.265, 0.40), (2.255, 0.50), (2.23, 0.605), (2.17, 0.675)],
+        detras=[(-2.12, 0.23), (-2.18, 0.27), (-2.235, 0.37), (-2.25, 0.52), (-2.24, 0.66), (-2.225, 0.82), (-2.20, 0.95)],
+        morro=(0.50, 3.0), cola=(0.32, 3.5), costado=(1.67, -1.88), centro_morro=[1.97, 1.77], centro_cola=[-2.02, -2.12],
+        estaciones=[(1.5, 1.4), (1.2, 1.1), (0.90, 0.74), (0.6, 0.46), (0.25, 0.15), (-0.15, -0.2), (-0.55, -0.58), (-0.95, -0.94), (-1.30, -1.24), (-1.60, -1.48), (-1.83, -1.72)],
+        pliegues={4: 0.7, 5: 0.25, 6: 0.35}, bombeo=3.0,
+        esculpir=[nervio_capo(0.016, curva([(0.8, 0.52), (1.5, 0.47), (2.2, 0.36)]), 0.75, 2.25),
+                  hundido_lateral(0.018, curva([(-0.9, 0.24), (0.9, 0.22)]), curva([(-0.9, 0.52), (0.9, 0.50)]), -0.9, 0.95),
+                  escalon_paragolpes(0.012, 0.60, -1.72)],
+        cabina=dict(desde=2, hasta=9, cintura=[(0.9, 0.735), (0.3, 0.765), (-0.6, 0.765), (-1.2, 0.745), (-1.6, 0.71)], arista=(0.5, 0.35),
+                    techo_x=(0.10, -0.80), techo_ancho=[(0.1, 0.575), (-0.3, 0.595), (-0.8, 0.575)], techo=[(0.15, 1.30), (-0.3, 1.33), (-0.85, 1.295)],
+                    caida=0.048, pandeo=(0.09, 0.07), panza=(0.022, 0.012, 0.012)),
+        aletas=[dict(x0=1.36, labio=0.968, plano=0.05, caida=0.10), dict(x0=-1.33, labio=0.975, plano=0.06, caida=0.12)],
+        ventanas=[("lado", [(0.56, 0.930), (0.10, 1.215), (-0.15, 1.243), (-0.66, 1.235), (-1.06, 1.02), (-1.06, 0.955)], 0.03),
+                  ("frente", espejar([(0.645, 0.940), (0.505, 1.250)]), 0.05), ("detras", espejar([(0.58, 1.005), (0.48, 1.245)]), 0.05)],
+        paneles=[dict(vista="arriba", puntos=[(0.965, -0.2), (0.965, 0.1), (0.93, 0.38), (0.82, 0.69), (0.64, 0.69), (0.64, -0.2)], mat="plastico", hunde=0.012,
+                      zona=lambda c, n, e: (e == 1) & (n[:, 2] > 0.3))],
+        huecos=[
+            dict(vista="frente", puntos=[(-0.2, 0.435), (0.45, 0.435), (0.55, 0.40), (0.50, 0.203), (-0.2, 0.203)], radio=0.025, hondo=0.17, grande=True),
+            dict(vista="frente", puntos=[(0.635, 0.415), (0.865, 0.435), (0.86, 0.235), (0.66, 0.215)], radio=0.025, hondo=0.10),
+            dict(vista="frente", puntos=[(-0.2, 0.618), (0.375, 0.618), (0.355, 0.535), (-0.2, 0.530)], radio=0.012, hondo=0.05),
+            dict(vista="frente", puntos=[(0.43, 0.625), (0.875, 0.625), (0.885, 0.520), (0.415, 0.515)], radio=0.018, hondo=0.07, fondo="cromo", color_fondo=(0.10, 0.10, 0.11),
+                 lente=(0.6, 0.65, 0.7), opticas=[("proyector", 0.52, 0.570, 0.036), ("proyector", 0.68, 0.570, 0.036)], zonas=[("intermitente", [(0.79, 0.612), (0.865, 0.612), (0.87, 0.53), (0.79, 0.53)], None)]),
+            dict(vista="arriba", puntos=[(1.375, 0.225), (1.375, 0.44), (1.11, 0.44), (1.11, 0.225)], radio=0.015, hondo=0.05, fondo="bajos"),
+            dict(vista="detras", puntos=circulo(0.405, 0.755, 0.096, 40), listo=True, hondo=0.035, encoge=0.97, fondo="plastico", lente=(0.3, 0.02, 0.02), opticas=[("redondo", 0.405, 0.755, 0.089, 0.016)]),
+            dict(vista="detras", puntos=circulo(0.665, 0.755, 0.110, 40), listo=True, hondo=0.035, encoge=0.97, fondo="plastico", lente=(0.3, 0.02, 0.02), opticas=[("redondo", 0.665, 0.755, 0.102, 0.016)]),
+            dict(vista="detras", puntos=[(-0.2, 0.37), (0.62, 0.34), (0.68, 0.19), (-0.2, 0.19)], radio=0.025, hondo=0.10, fondo="bajos", grande=True),
+        ],
+        dentro=dict(bandeja=-1.0, salpicadero=(0.76, 0.875, 0.68), asiento=(-0.42, 0.35, 0.24),
+                    jaula=dict(arco=(-0.72, 1.21, 0.46, 0.65), delante=[(0.08, 0.48, 1.22), (0.60, 0.65, 0.91), (0.62, 0.66, 0.4)], atras=(-1.35, 0.85))),
+        juntas=juntas(
+            lado=[[(0.64, 0.895), (0.70, 0.75), (0.70, 0.42), (0.62, 0.225), (0.54, 0.205), (-0.56, 0.205), (-0.72, 0.32), (-0.80, 0.55), (-0.82, 0.72), (-0.78, 0.93)],
+                  [(1.82, 0.50), (1.80, 0.75)], [(-1.79, 0.60), (-2.10, 0.60)], [(-1.98, 0.62), (-1.95, 0.91)]],
+            arriba=[[(0.94, 0.68), (1.40, 0.71), (1.85, 0.68), (2.13, 0.62), (2.18, 0.40), (2.19, 0)], [(-1.64, 0), (-1.63, 0.58), (-1.70, 0.68), (-2.17, 0.68)]],
+            detras=[[(0, 0.605), (0.92, 0.605)], [(0.80, 0.605), (0.80, 0.93)]], derecha=[aro_junta(-1.45, 0.80, 0.065)]),
+    ),
+    "hayabi": dict(
+        front=1.3, rear=-1.27, track=0.79, nivel=4, llanta="malla", pinza=(0.5, 0.02, 0.015), equipar=equipar_hayabi,
+        ancho=[(2.0, 0.82), (1.6, 0.875), (1.3, 0.885), (0.7, 0.87), (0, 0.865), (-0.7, 0.87), (-1.27, 0.885), (-1.8, 0.875), (-2.1, 0.845)],
+        bajo=[(2.1, 0.21), (1.3, 0.195), (0, 0.185), (-1.27, 0.205), (-2.2, 0.26)],
+        hombro=[(2.05, 0.705), (1.7, 0.79), (1.3, 0.845), (0.9, 0.865), (0, 0.885), (-0.7, 0.905), (-1.27, 0.93), (-1.8, 0.94), (-2.15, 0.935)],
+        centro=[(2.12, 0.725), (1.8, 0.805), (1.4, 0.87), (0.96, 0.925), (0, 0.95), (-1, 0.965), (-1.5, 0.982), (-2.0, 0.995), (-2.2, 0.985)],
+        filas=[(0, 0.055), (0.09, 0.025), (0.34, 0.010), (0.56, 0.002), (0.74, 0.0), (0.92, 0.010), (1.0, 0.042)],
+        delante=[(2.10, 0.185), (2.16, 0.215), (2.195, 0.30), (2.205, 0.43), (2.195, 0.55), (2.17, 0.655), (2.10, 0.725)],
+        detras=[(-2.08, 0.25), (-2.14, 0.285), (-2.19, 0.38), (-2.205, 0.54), (-2.195, 0.68), (-2.185, 0.85), (-2.165, 0.98)],
+        morro=(0.46, 3.1), cola=(0.30, 3.6), costado=(1.64, -1.865), centro_morro=[1.91, 1.73], centro_cola=[-1.97, -2.07],
+        estaciones=[(1.5, 1.38), (1.22, 1.12), (0.96, 0.80), (0.62, 0.5), (0.25, 0.17), (-0.12, -0.15), (-0.5, -0.52), (-0.88, -0.88), (-1.2, -1.18), (-1.5, -1.42), (-1.78, -1.68)],
+        pliegues={4: 0.75, 5: 0.35, 6: 0.55}, bombeo=3.2,
+        esculpir=[nervio_capo(0.014, curva([(0.8, 0.50), (1.5, 0.46), (2.1, 0.38)]), 0.8, 2.15),
+                  hundido_lateral(0.014, curva([(-0.8, 0.27), (0.8, 0.25)]), curva([(-0.8, 0.50), (0.8, 0.48)]), -0.85, 0.9),
+                  escalon_paragolpes(0.012, 0.635, -1.68)],
+        cabina=dict(desde=2, hasta=9, cintura=[(0.95, 0.725), (0.3, 0.755), (-0.6, 0.755), (-1.1, 0.74), (-1.5, 0.70)], arista=(0.6, 0.5),
+                    techo_x=(0.24, -0.84), techo_ancho=[(0.2, 0.575), (-0.3, 0.595), (-0.85, 0.575)], techo=[(0.25, 1.385), (-0.25, 1.42), (-0.9, 1.375)],
+                    caida=0.045, pandeo=(0.075, 0.06), panza=(0.022, 0.010, 0.010)),
+        aletas=[dict(x0=1.3, labio=0.938, plano=0.045, caida=0.11), dict(x0=-1.27, labio=0.940, plano=0.045, caida=0.12)],
+        ventanas=[("lado", [(0.62, 0.965, 0.015), (0.22, 1.300), (-0.05, 1.328), (-0.222, 1.333, 0.008), (-0.245, 0.975, 0.008)], 0.03),
+                  ("lado", [(-0.285, 0.975, 0.008), (-0.262, 1.333, 0.008), (-0.70, 1.315), (-0.99, 1.09), (-1.04, 1.000)], 0.03),
+                  ("frente", espejar([(0.645, 0.975), (0.51, 1.335)]), 0.045), ("detras", espejar([(0.58, 1.035), (0.49, 1.325)]), 0.045)],
+        paneles=[dict(vista="arriba", puntos=[(1.025, -0.2), (1.025, 0.1), (0.99, 0.38), (0.88, 0.68), (0.70, 0.68), (0.70, -0.2)], mat="plastico", hunde=0.012,
+                      zona=lambda c, n, e: (e == 1) & (n[:, 2] > 0.3))],
+        huecos=[
+            dict(vista="frente", puntos=[(-0.2, 0.468), (0.42, 0.468), (0.48, 0.43), (0.44, 0.225), (-0.2, 0.225)], radio=0.02, hondo=0.17, grande=True),
+            dict(vista="frente", puntos=[(0.585, 0.460), (0.835, 0.490), (0.825, 0.270), (0.61, 0.245)], radio=0.02, hondo=0.09),
+            dict(vista="frente", puntos=[(-0.2, 0.668), (0.345, 0.668), (0.305, 0.575), (-0.2, 0.568)], radio=0.012, hondo=0.05),
+            dict(vista="frente", puntos=[(0.40, 0.655), (0.64, 0.690), (0.846, 0.722), (0.846, 0.632), (0.70, 0.575), (0.415, 0.555)], radio=0.014, hondo=0.07, fondo="cromo", color_fondo=(0.10, 0.10, 0.11),
+                 lente=(0.6, 0.65, 0.7), opticas=[("proyector", 0.495, 0.612, 0.033), ("proyector", 0.635, 0.630, 0.035)], zonas=[("intermitente", [(0.735, 0.695), (0.83, 0.708), (0.83, 0.636), (0.735, 0.605)], None)]),
+            dict(vista="detras", puntos=[(0.44, 0.880), (0.838, 0.880), (0.838, 0.705), (0.49, 0.695)], radio=0.018, hondo=0.04, fondo="plastico", lente=(0.3, 0.03, 0.03),
+                 zonas=[("piloto", [(0.455, 0.868), (0.824, 0.868), (0.824, 0.798), (0.475, 0.798)], None), ("piloto", [(0.690, 0.786), (0.824, 0.786), (0.824, 0.718), (0.690, 0.714)], None),
+                        ("intermitente", [(0.585, 0.786), (0.678, 0.786), (0.678, 0.714), (0.585, 0.711)], None), ("cromo", [(0.480, 0.786), (0.573, 0.786), (0.573, 0.710), (0.500, 0.708)], (0.6, 0.6, 0.62))]),
+            dict(vista="detras", puntos=[(-0.2, 0.39), (0.54, 0.37), (0.60, 0.21), (-0.2, 0.21)], radio=0.02, hondo=0.10, fondo="bajos", grande=True),
+        ],
+        dentro=dict(bandeja=-1.05, salpicadero=(0.84, 0.905, 0.67), asiento=(-0.30, 0.35, 0.30),
+                    jaula=dict(arco=(-0.62, 1.30, 0.46, 0.65), delante=[(0.20, 0.48, 1.305), (0.68, 0.65, 0.95), (0.70, 0.66, 0.4)], atras=(-1.25, 0.90))),
+        juntas=juntas(
+            lado=[[(0.70, 0.925), (0.76, 0.78), (0.75, 0.42), (0.68, 0.25), (0.60, 0.225), (-0.24, 0.225), (-0.27, 0.40), (-0.265, 0.96)],
+                  [(-0.24, 0.225), (-0.68, 0.225), (-0.80, 0.33), (-0.90, 0.56), (-1.02, 0.74), (-1.08, 0.97)],
+                  [(1.74, 0.52), (1.72, 0.80)], [(-1.72, 0.635), (-2.08, 0.635)], [(-1.95, 0.66), (-1.92, 0.94)]],
+            arriba=[[(1.02, 0.68), (1.40, 0.70), (1.80, 0.67), (2.05, 0.60), (2.11, 0.38), (2.12, 0)], [(-1.55, 0), (-1.54, 0.58), (-1.60, 0.67), (-2.13, 0.66)]],
+            detras=[[(0, 0.640), (0.90, 0.640)], [(0.42, 0.640), (0.42, 0.97)]], derecha=[aro_junta(-1.42, 0.82, 0.06)]),
+    ),
+    "onibi": dict(
+        front=1.22, rear=-1.2, track=0.75, nivel=4, llanta="estrella", pinza=(0.05, 0.05, 0.055), equipar=equipar_onibi, tris=4700, bicolor=0.477,
+        ancho=[(2.0, 0.805), (1.6, 0.825), (1.22, 0.83), (0, 0.83), (-1.2, 0.83), (-1.7, 0.825), (-2.0, 0.805)],
+        bajo=[(2.0, 0.20), (1.22, 0.19), (0, 0.18), (-1.2, 0.20), (-2.08, 0.25)],
+        hombro=[(1.98, 0.655), (1.6, 0.752), (1.22, 0.802), (0.7, 0.812), (0, 0.817), (-0.7, 0.828), (-1.2, 0.838), (-1.7, 0.848), (-2.05, 0.845)],
+        centro=[(2.05, 0.665), (1.8, 0.737), (1.4, 0.805), (0.98, 0.845), (0.74, 0.860), (0, 0.87), (-1, 0.88), (-1.78, 0.895), (-2.1, 0.885)],
+        filas=[(0, 0.045), (0.09, 0.018), (0.34, 0.006), (0.56, 0.0), (0.75, 0.0), (0.93, 0.008), (1.0, 0.032)],
+        delante=[(2.0, 0.185), (2.06, 0.21), (2.10, 0.29), (2.115, 0.42), (2.105, 0.50), (2.085, 0.595), (2.045, 0.655)],
+        detras=[(-1.98, 0.25), (-2.04, 0.28), (-2.085, 0.37), (-2.095, 0.52), (-2.085, 0.66), (-2.075, 0.80), (-2.055, 0.885)],
+        morro=(0.36, 3.8), cola=(0.28, 4.0), costado=(1.685, -1.775), centro_morro=[1.90, 1.75], centro_cola=[-1.94, -2.0],
+        estaciones=[(1.45, 1.4), (1.1, 1.06), (0.74, 0.62), (0.45, 0.34), (0.12, 0.04), (-0.22, -0.28), (-0.58, -0.62), (-0.95, -0.96), (-1.35, -1.3), (-1.74, -1.58), (-1.86, -1.69)],
+        pliegues={4: 0.8, 5: 0.5, 6: 0.7}, bombeo=4.0,
+        esculpir=[nervio_capo(0.012, curva([(0.7, 0.42), (1.5, 0.40), (2.0, 0.38)]), 0.65, 2.1, 0.035), escalon_paragolpes(0.022, 0.462, 1.60), escalon_paragolpes(0.022, 0.462, -1.62)],
+        cabina=dict(desde=2, hasta=9, cintura=[(0.75, 0.70), (0.2, 0.725), (-0.7, 0.725), (-1.3, 0.71), (-1.75, 0.68)], arista=(0.75, 0.7),
+                    techo_x=(0.10, -0.74), techo_ancho=[(0.1, 0.565), (-0.3, 0.578), (-0.75, 0.56)], techo=[(0.1, 1.283), (-0.3, 1.31), (-0.8, 1.28)],
+                    caida=0.032, pandeo=(0.05, 0.04), panza=(0.012, 0.006, 0.010)),
+        aletas=[],
+        ventanas=[("lado", [(0.44, 0.888), (0.07, 1.205), (-0.20, 1.225), (-0.468, 1.228, 0.008), (-0.485, 0.898, 0.008)], 0.02),
+                  ("lado", [(-0.545, 0.898, 0.008), (-0.530, 1.228, 0.008), (-0.72, 1.220), (-1.17, 0.965), (-1.17, 0.905)], 0.02),
+                  ("frente", espejar([(0.63, 0.895), (0.505, 1.235)]), 0.03), ("detras", espejar([(0.58, 0.945), (0.49, 1.235)]), 0.03)],
+        paneles=[dict(vista="arriba", puntos=[(0.80, -0.2), (0.80, 0.1), (0.78, 0.38), (0.70, 0.66), (0.52, 0.66), (0.52, -0.2)], mat="plastico", hunde=0.012,
+                      zona=lambda c, n, e: (e == 1) & (n[:, 2] > 0.3))],
+        huecos=[
+            dict(vista="frente", puntos=[(-0.2, 0.365), (0.40, 0.365), (0.38, 0.235), (-0.2, 0.235)], radio=0.012, hondo=0.14, grande=True),
+            dict(vista="frente", puntos=[(0.53, 0.355), (0.72, 0.355), (0.72, 0.255), (0.53, 0.255)], radio=0.012, hondo=0.04, pared="plastico", fondo="plastico", lente=(0.8, 0.5, 0.1),
+                 zonas=[("intermitente", [(0.54, 0.345), (0.71, 0.345), (0.71, 0.265), (0.54, 0.265)], None)]),
+            dict(vista="frente", puntos=[(-0.2, 0.608), (0.425, 0.608), (0.425, 0.498), (-0.2, 0.498)], radio=0.008, hondo=0.05),
+            dict(vista="frente", puntos=[(0.455, 0.610), (0.775, 0.610), (0.775, 0.496), (0.455, 0.496)], radio=0.010, hondo=0.06, fondo="cromo", color_fondo=(0.25, 0.25, 0.27),
+                 lente=(0.6, 0.65, 0.7), opticas=[("proyector", 0.538, 0.553, 0.040), ("proyector", 0.692, 0.553, 0.040)]),
+            dict(vista="detras", puntos=[(-0.2, 0.795), (0.775, 0.795), (0.775, 0.660), (-0.2, 0.660)], radio=0.012, hondo=0.035, fondo="plastico", lente=(0.3, 0.03, 0.03),
+                 zonas=[("piloto", [(0.345, 0.785), (0.655, 0.785), (0.655, 0.732), (0.345, 0.732)], None), ("piloto", [(0.450, 0.722), (0.655, 0.722), (0.655, 0.670), (0.450, 0.670)], None),
+                        ("cromo", [(0.345, 0.722), (0.440, 0.722), (0.440, 0.670), (0.345, 0.670)], (0.6, 0.6, 0.62)), ("intermitente", [(0.668, 0.785), (0.763, 0.785), (0.763, 0.670), (0.668, 0.670)], None),
+                        ("plastico", [(-0.1, 0.785), (0.332, 0.785), (0.332, 0.670), (-0.1, 0.670)], (0.09, 0.004, 0.005))]),
+        ],
+        dentro=dict(bandeja=-1.0, salpicadero=(0.60, 0.835, 0.66), asiento=(-0.42, 0.33, 0.22),
+                    jaula=dict(arco=(-0.70, 1.195, 0.45, 0.63), delante=[(0.06, 0.47, 1.20), (0.48, 0.62, 0.88), (0.50, 0.63, 0.4)], atras=(-1.4, 0.80))),
+        juntas=juntas(
+            lado=[[(0.52, 0.86), (0.56, 0.72), (0.56, 0.40), (0.50, 0.235), (0.44, 0.22), (-0.50, 0.22), (-0.56, 0.30), (-0.57, 0.88)],
+                  [(1.60, 0.462), (1.60, 0.72)], [(-1.62, 0.48), (-1.62, 0.64), (-2.0, 0.64)]],
+            arriba=[[(0.80, 0.66), (1.30, 0.735), (1.80, 0.72), (2.03, 0.69)], [(2.055, 0), (2.055, 0.70)], [(-1.80, 0), (-1.80, 0.70)]],
+            detras=[[(0, 0.64), (0.80, 0.64)], [(0.70, 0.64), (0.70, 0.60), (0, 0.60)]], izquierda=[aro_junta(-1.50, 0.745, 0.055)]),
     ),
 }
 

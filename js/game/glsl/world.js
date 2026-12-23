@@ -26,6 +26,14 @@ void main() {
   gl_Position = uCamera * vec4(vWorld, 1.);
 }`;
 
+/** Recorta los racimos de hojas para que no se vean las caras planas; de lejos ya no hace falta. */
+const LEAVES = `
+bool isLeafGap(vec3 local, float away) {
+  vec2 q = local.xz * 6. + local.yy * vec2(4.6, -3.7);
+  float close = smoothstep(26., 9., away); // de cerca, hojas sueltas en vez de racimos
+  return noise(q) * .6 + mix(noise(q * 2.7 + 4.), noise(q * 5.3), close) * .4 + close * (noise(q * 2.1 + 9.) - .5) * .5 < .47 * smoothstep(60., 25., away) + close * .06;
+}`;
+
 /** Solo profundidad: sirve a la oclusión, a las sombras y para no sombrear lo que no se ve. */
 export const depth = {
   vertex: `${HEAD}${VERTEX_INPUT}
@@ -33,6 +41,17 @@ uniform mat4 uCamera;
 void main() { gl_Position = uCamera * vec4(placed(), 1.); }`,
   fragment: `${HEAD}
 void main() {}`,
+};
+
+/** La misma pasada para los árboles, con sus huecos entre hojas. */
+export const leafDepth = {
+  vertex: VERTEX,
+  fragment: `${HEAD}
+in vec3 vWorld, vLocal;
+flat in int vMaterial;
+uniform vec3 uEye;
+${NOISE}${LEAVES}
+void main() { if (vMaterial == 17 && isLeafGap(vLocal, distance(vWorld, uEye))) discard; }`,
 };
 
 export const world = {
@@ -47,7 +66,7 @@ uniform sampler2D uSigns;
 uniform vec4 uRegions[REGIONS]; // recortes del atlas de rótulos
 uniform float uTime, uWet, uMoon;
 out vec4 fragment;
-${NOISE}${LIGHTING}${FOG}${MATERIALS}
+${NOISE}${LIGHTING}${FOG}${MATERIALS}${LEAVES}
 // material → capa de textura, metros por repetición, rugosidad si no hay textura y metal
 const int LAYER[26] = int[26](0, 1, 2, 3, 4, 5, 6, 7, 6, -1, -1, -1, -1, -1, 8, 9, 10, -1, 11, 12, -1, -1, -1, -1, 13, 14);
 const float METRES[26] = float[26](3., 2., 3., 3., 1.5, 2., 2., 2., 2., 1., 1., 1., 1., 1., 4., 3., 4., 1., 1.5, 2., 1., 1., 1., 1., 2., 3.);
@@ -100,7 +119,7 @@ void main() {
     vec3 color; float rough;
     s.n = readMaterial(layer, vUv / METRES[vMaterial] + vLook.a * 7., n, vWorld, 1., color, rough);
     float macro = .72 + .56 * noise(vWorld.xz * .21 + vWorld.y * .17);
-    s.albedo = color * tint * macro;
+    s.albedo = min(color * tint * macro * 1.5, .85);
     s.rough = rough;
     s.metal = METAL[vMaterial];
     // el agua oscurece y pule lo que mira al cielo; en las paredes escurre a rachas
@@ -154,6 +173,7 @@ void main() {
     s.rough = vColor.g > .5 ? .6 : .25;
     glow = vColor.g > .5 ? vec3(0.) : image * 2.1 * flicker;
   } else if (vMaterial == 17) { // hojas: dejan pasar parte de la luz
+    if (isLeafGap(vLocal, distance(vWorld, uEye))) discard;
     s.albedo = tint * (.6 + .8 * hash(floor(vWorld.xz * 6.) + floor(vWorld.y * 6.)));
     s.rough = .55;
     s.n = normalize(mix(n, vec3(0., 1., 0.), .35));
@@ -167,7 +187,7 @@ void main() {
   else if (vMaterial == 21) s.rough = .8;
   else if (vMaterial == 23) { s.metal = 1.; s.rough = .3; }
   vec3 color = illuminate(s) + glow;
-  color += s.albedo * vec3(.05, .065, .1) * uMoon * max(dot(s.n, vec3(.55, .57, .6)), 0.) * vShade;
+  color += s.albedo * vec3(.24, .33, .52) * uMoon * max(dot(s.n, vec3(.55, .57, .6)), 0.) * vShade;
   fragment = vec4(addHaze(color, vWorld, uEye), 1.);
 }`,
 };
@@ -239,7 +259,7 @@ void main() {
   }
   // rodadas pulidas y manchas de aceite en el centro de cada carril
   float lane = half_ * .5;
-  float track = max(stripe(abs(abs(x) - lane), .85, .4), 0.);
+  float track = exp(-pow((abs(abs(x) - lane) - .85) * 2.2, 2.));
   asphalt *= 1. - .22 * track;
   asphalt *= 1. - .35 * exp(-pow(abs(abs(x) - lane) * 2.2, 2.)) * fbm(vec2(x * 2., z * .3));
 

@@ -589,8 +589,14 @@ export async function createGame(root) {
   }
 
   function onKeyDown(e) {
-    if (!acceptsInput() || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key.toLowerCase();
+    if (paused && visible && !e.repeat && (key === 'p' || key === 'escape')) {
+      e.preventDefault();
+      setPaused(false);
+      return;
+    }
+    if (!acceptsInput()) return;
     // con el foco en un botón, Espacio lo pulsa: no debe derrapar a la vez
     if (key === ' ' && e.target.closest?.('button')) return;
     const isManual = setup.gearbox === 'manual';

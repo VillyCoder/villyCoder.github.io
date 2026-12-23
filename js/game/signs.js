@@ -14,6 +14,13 @@ const HORIZONTAL = [
   ['404', 'NOT FOUND'], ['タイヤ', 'TIRE & WHEEL'], ['git push', 'ORIGIN MAIN'], ['月光', 'MOONLIGHT BAR'], ['PYTHON', '深夜食堂'], ['改造', 'TUNING GARAGE'],
 ];
 
+// en Londres, fachadas de madera pintada con letras doradas
+const ENGLISH = [
+  ['The Old Loop', 'PUBLIC HOUSE'], ['Second Hand', 'BOOKS & MAPS'], ['Tea Room', 'OPEN LATE'], ['Fish & Chips', 'FRESHLY FRIED'], ['The Night Owl', 'COFFEE'], ['Tyres & Co.', 'MOTOR WORKS'],
+  ['The Red Fork', 'DINING ROOM'], ['Clockmaker', 'REPAIRS'], ['Corner Shop', 'NEWS & MILK'], ['The Rusty Crab', 'ALES & WINES'], ['Record Store', 'BOUGHT & SOLD'], ['Flower Stall', 'EVERY DAY'],
+];
+const WOODS = ['#0d2a1e', '#101c33', '#3a0d14', '#14110f', '#1d3a3a'];
+
 export function makeSigns(map) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SIZE;
@@ -75,8 +82,21 @@ export function makeSigns(map) {
     });
   });
   // rótulos horizontales de 512 × 192
-  HORIZONTAL.forEach(([title, subtitle], i) => {
+  const isLondon = map.id === 'londres';
+  (isLondon ? ENGLISH : HORIZONTAL).forEach(([title, subtitle], i) => {
     add(`h${i}`, (i % 4) * 512, 512 + Math.floor(i / 4) * 192, 512, 192, (w, h) => {
+      if (isLondon) {
+        ctx.fillStyle = WOODS[i % WOODS.length];
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = ctx.fillStyle = '#d9b36a';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(12, 12, w - 24, h - 24);
+        ctx.font = '700 84px Georgia, "Times New Roman", serif';
+        ctx.fillText(title, w / 2, 84, w - 60);
+        ctx.font = '400 28px Georgia, "Times New Roman", serif';
+        ctx.fillText(subtitle.split('').join(' '), w / 2, 148, w - 80);
+        return;
+      }
       const color = NEONS[(i * 3 + 1) % NEONS.length];
       const isSolid = i % 4 === 1;
       ctx.fillStyle = isSolid ? '#f4f0e6' : '#090910';
