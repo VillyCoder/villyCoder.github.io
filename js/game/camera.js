@@ -6,7 +6,7 @@ import { clamp, lerp, reducedMotion } from './util.js';
 const BASE_FOV = 1.02; // rad, en vertical
 const MIN_HORIZONTAL_FOV = 0.8; // en móvil vertical se abre hasta ver los dos lados de la pista
 const VIEWS = {
-  persecucion: { distance: 5.3, height: 1.72, look: 0.95 },
+  persecucion: { distance: 6, height: 2.05, look: 1 },
   lejos: { distance: 7.4, height: 2.5, look: 1 },
   capo: { distance: -0.35, height: 1.16, look: 0.98 },
   parachoques: { distance: -2.1, height: 0.56, look: 0.62 },

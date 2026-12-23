@@ -358,7 +358,7 @@ export function buildCity(track, kit) {
       halos.push({ p: [-60 + Math.cos(a) * 42, 46 + Math.sin(a) * 42, 220], color: [0.9, 0.12, 0.3], size: 1.5 });
     }
     for (const x of [-90, -60, -30]) light([x, 8, 232], [1, 0.2, 0.45], 260, { range: 40 });
-    background(150, ['londres', 'londres', 'moderno'], { near: 30, reach: 190, allowed: (x, z) => z < near - 16 || z > far + 44, tall: 1.1 });
+    background(150, ['londres'], { near: 30, reach: 190, allowed: (x, z) => z < near - 16 || z > far + 44, tall: 1.1 });
   }
 
   /* ---------- Autopista ---------- */
@@ -493,7 +493,7 @@ export function buildCity(track, kit) {
   }
 
   /* ---------- Puerto ---------- */
-  const CONTAINERS = ['#a8432e', '#2f5f8a', '#3d7355', '#b8862c', '#7d8086', '#7a3448', '#cfcabd', '#2f4a68', '#8a5a34'].map(hex => linear(hex).map(v => v * 1.8));
+  const CONTAINERS = ['#a8432e', '#2f5f8a', '#3d7355', '#b8862c', '#9aa0a8', '#2f8f8a', '#cfcabd', '#3f6aa0', '#c4622a'].map(hex => linear(hex).map(v => v * 1.8));
   function buildDocks() {
     both(side => {
       along(13, ['docks', 'cranes'], z => {
@@ -564,7 +564,7 @@ export function buildCity(track, kit) {
         if (track.zoneAt(z) === 'tunnel') continue;
         const m = beside(z, -corner.side * (edge + 0.55), 1, Math.PI + corner.side * 0.5);
         ground.box(shifted(m, -0.1, -1, 0), 0.08, 1.1, 0.08, '#7b7e87', M.zinc);
-        panel(m, 1.3, 1.3, corner.side > 0 ? 'arrowR' : 'arrowL', { color: [1, 0.5, 0.1], power: 5 });
+        panel(m, 2, 2, corner.side > 0 ? 'arrowR' : 'arrowL', { color: [1, 0.5, 0.1], power: 5 });
       }
     }
   }

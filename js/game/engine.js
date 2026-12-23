@@ -31,8 +31,8 @@ const MATERIALS = ['hormigon', 'ladrillo', 'piedra', 'enlucido', 'azulejo', 'mad
 
 /** Lo que cambia entre un ordenador y un móvil. */
 export const TIERS = {
-  pc: { samples: 4, lights: 12, reflectionSteps: 24, reflectionGrowth: 1.25, blurSamples: 9, occlusionSamples: 10, carLights: 7, skinScale: 2, materialSize: 1024, mirrorSize: 256, near: 42, far: 520, maxPixels: 1_850_000, mirrorEvery: 1, beamShadows: true },
-  movil: { samples: 2, lights: 4, reflectionSteps: 12, reflectionGrowth: 1.45, blurSamples: 4, occlusionSamples: 0, carLights: 3, skinScale: 1, materialSize: 512, mirrorSize: 128, near: 36, far: 260, maxPixels: 850_000, mirrorEvery: 2, beamShadows: false },
+  pc: { samples: 4, lights: 8, reflectionSteps: 24, reflectionGrowth: 1.25, blurSamples: 9, occlusionSamples: 10, carLights: 7, skinScale: 2, materialSize: 1024, mirrorSize: 256, near: 36, carNear: 14, far: 520, maxPixels: 1_700_000, mirrorEvery: 1, beamShadows: true },
+  movil: { samples: 2, lights: 4, reflectionSteps: 12, reflectionGrowth: 1.45, blurSamples: 4, occlusionSamples: 0, carLights: 3, skinScale: 1, materialSize: 512, mirrorSize: 128, near: 36, carNear: 10, far: 260, maxPixels: 850_000, mirrorEvery: 2, beamShadows: false },
 };
 
 /** Color de pantalla a luz lineal. */
@@ -724,7 +724,7 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
 
     for (const c of cars) {
       c.order = lit.indexOf(c);
-      c.isFar = distance(c) > 26;
+      c.isFar = distance(c) > tier.carNear;
       c.parts = partsOf(c, c.isFar);
     }
     crowd.gather(frustum, view.eye, tier.near, tier.far);
@@ -798,6 +798,9 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
       uBloom: targets.bloom[0].color,
       uDepth: before.depth,
       uReproject: multiply(previousCamera ?? camera, invert(camera)),
+      uUnproject: invert(camera),
+      uCarPlace: common.uCarPlace,
+      uCarCount: lit.length,
       uLens: [previousCamera ? lens.blur : 0, lens.aberration, time % 100, lens.nitro],
       uTint: tint,
       uExposure: map.exposure ?? 2,

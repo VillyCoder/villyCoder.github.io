@@ -90,7 +90,7 @@ void main() {
   else if (m == 2) { s.albedo = vec3(.014); s.rough = mix(.75, .4, uWet); }
   else if (m == 1) s.rough = .42;
   // el neón de los bajos sube por la chapa
-  glow += s.albedo * uLed * max(0., .4 - n.y * .6) * exp(-vLocal.y * 3.4) * 1.6 * step(float(m), 9.);
+  glow += s.albedo * (1. - .9 * s.metal) * uLed * max(0., .4 - n.y * .6) * exp(-vLocal.y * 3.4) * 1.6 * step(float(m), 9.);
   vec3 color = illuminate(s);
   if (coat > 0.) {
     Surface top = s;
@@ -103,6 +103,6 @@ void main() {
   }
   color += glow;
   color = addHaze(color, vWorld, uEye);
-  fragment = m == 7 ? vec4(color, opacity) : vec4(color, 0.); // alfa 0: el desenfoque no arrastra los coches
+  fragment = vec4(color, opacity);
 }`,
 };

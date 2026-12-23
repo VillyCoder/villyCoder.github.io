@@ -12,7 +12,7 @@ const COLOR_NAMES = {
   '#ff2d78': 'Rosa neón', '#19e3ff': 'Cian', '#7b3cff': 'Violeta', '#27f795': 'Verde neón', '#ff7a1a': 'Naranja neón',
   '#ff2a2a': 'Rojo neón', '#f4f7ff': 'Blanco frío', '#e8e9ee': 'Plata', '#c9a45a': 'Oro', '#1a1b20': 'Negro', '#e8503a': 'Coral',
 };
-const STATS = [['speed', 'Punta'], ['accel', 'Salida'], ['steer', 'Giro'], ['drift', 'Derrape']];
+const STATS = [['speed', 'Velocidad'], ['accel', 'Aceleración'], ['steer', 'Giro'], ['drift', 'Derrape']];
 const statFill = v => clamp((v - 0.85) / 0.36, 0.08, 1);
 
 const radio = (name, value, content, className = '') =>

@@ -226,8 +226,9 @@ vec4 trace(vec3 origin, vec3 direction, float jitter, float roughness) {
         if (clip.w > sceneDistance(uv)) high = middle; else low = middle;
       }
       vec2 edge = smoothstep(0., .1, uv) * smoothstep(0., .1, 1. - uv);
-      float lod = clamp(log2(1. + roughness * high * 6.), 0., 5.);
-      return vec4(textureLod(uScene, uv, lod).rgb, edge.x * smoothstep(0., .06, 1. - uv.y));
+      float lod = clamp(1. + log2(1. + roughness * high * 6.), 1., 5.);
+      return vec4(min(textureLod(uScene, uv, lod).rgb, vec3(3.)), // con tope: un neón fino no deja puntos sueltos
+        edge.x * smoothstep(0., .06, 1. - uv.y));
     }
     last = t;
     t *= REFLECTION_GROWTH;
@@ -246,12 +247,13 @@ void main() {
   vec3 a, b; float ra, rb;
   // dos lecturas a escalas distintas, para que no se note la repetición
   bool isCobble = style > 1.5 && style < 2.5, isGarage = style > 2.5;
-  vec3 na = readMaterial(isCobble ? 13 : 8, vWorld.xz / (isCobble ? 2. : 4.), flatNormal, vWorld, 1., a, ra);
+  vec3 na = readMaterial(isCobble ? 13 : 8, vWorld.xz / (isCobble ? 1.4 : 4.), flatNormal, vWorld, 1., a, ra);
   vec3 nb = readMaterial(8, vWorld.zx / 7.3 + .37, flatNormal, vWorld, .7, b, rb);
   float blend = isCobble ? 0. : smoothstep(.35, .65, fbm(vWorld.xz * .13));
   vec3 asphalt = mix(a, b, blend) * (.7 + .6 * fbm(vWorld.xz * .05));
   vec3 bumped = normalize(mix(na, nb, blend));
   float rough = mix(ra, rb, blend);
+  if (isCobble) bumped = normalize(mix(flatNormal, bumped, mix(.7, .25, smoothstep(6., 40., away)))); // de lejos las juntas harían pana
   if (isGarage) { // hormigón pulido y sellado
     bumped = readMaterial(0, vWorld.xz / 3.7, flatNormal, vWorld, .5, asphalt, rough);
     asphalt *= .2 + .3 * fbm(vWorld.xz * .4);

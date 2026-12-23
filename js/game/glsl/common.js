@@ -153,7 +153,7 @@ vec3 carLight(Surface s, vec3 f0, vec3 diffuse, inout float shade) {
     vec2 ahead = vec2(cos(uCarPlace[i].w), sin(uCarPlace[i].w));
     float along = dot(to.xz, ahead), across = dot(to.xz, vec2(-ahead.y, ahead.x));
     float reach = along - 2.1;
-    if (reach > 0.) {
+    if (reach > 0. && abs(across) < 2.2 + reach * .5) {
       float spread = .55 + reach * .2;
       float left = (across + .62) / spread, right = (across - .62) / spread;
       float beam = exp(-left * left) + exp(-right * right);
@@ -164,6 +164,7 @@ vec3 carLight(Surface s, vec3 f0, vec3 diffuse, inout float shade) {
         float nl = max(dot(s.n, l), 0.);
         float power = 1300. * smoothstep(0., 2., reach) / (9. + reach * reach) * smoothstep(90., 45., reach);
         if (i == 0) power *= beamShadow(s.p, s.n);
+        if (uSelf >= 0) power = min(power, 3.5); // un coche pegado detrás no quema la pintura del de delante
         sum += vec3(1., .96, .88) * beam * power * (diffuse * .3183 * (nl * .8 + .2) + specular(s, l, f0, .02) * nl);
       }
     }
@@ -173,7 +174,7 @@ vec3 carLight(Surface s, vec3 f0, vec3 diffuse, inout float shade) {
     float under = exp(-dot(body, body) * 2.4) * low;
     sum += diffuse * uCarGlow[i].rgb * under * 3.6;
     float behind = max(-along - 2.1, 0.);
-    float tail = exp(-behind * .6 - across * across * .32) * step(along, -2.) * low;
+    float tail = exp(-behind * .6 - across * across * .32) * (1. - smoothstep(-2.8, -1.4, along)) * low;
     sum += diffuse * (vec3(1.5, .05, .03) * (.3 + uCarGlow[i].a * 2.2) + vec3(.4, .7, 1.8) * uCarFlame[i] * 2.5) * tail;
     if (d2 < 30.) {
       vec2 floorPart = max(abs(vec2(along, across)) - vec2(1.9, .74), 0.);

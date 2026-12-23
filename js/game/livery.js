@@ -154,6 +154,10 @@ export function paintLivery(look, body, scale = 1) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = fill;
+      ctx.strokeStyle = fill === ink && isDark(ink) ? '#f4f2ec' : '#101114'; // filo contrario: se lee sobre cualquier vinilo
+      ctx.lineWidth = 16;
+      ctx.lineJoin = 'round';
+      ctx.strokeText(text, 0, 0);
       ctx.fillText(text, 0, 0);
     });
   }
@@ -166,8 +170,8 @@ export function paintLivery(look, body, scale = 1) {
     // la vista izquierda se ve desde fuera con el morro a la izquierda: hay que dar la vuelta al texto
     const flipX = side === 'left';
     if (look.vinyl !== 'ninguno') {
-      write(side, String(look.number), -0.12, 0.56, 0.3, ink, { flipX });
-      SPONSORS.sort(() => random() - 0.5).slice(0, 4).forEach((name, i) => write(side, name, body.front - 0.62 - i * 0.02, 0.36 + i * 0.062, 0.05, ink, { flipX }));
+      write(side, String(look.number), 0.12, 0.56, 0.3, ink, { flipX });
+      SPONSORS.sort(() => random() - 0.5).slice(0, 4).forEach((name, i) => write(side, name, body.front - 0.86 - i * 0.02, 0.36 + i * 0.062, 0.05, ink, { flipX }));
       write(side, look.name.toUpperCase(), (body.front + body.rear) / 2 - 0.1, 0.27, 0.085, ink, { flipX });
     }
     // polvo y agua de la calle en los bajos

@@ -293,7 +293,7 @@ b { font-weight: 600; }
 .gar__name { margin: 2px 0 6px; font: italic 900 clamp(2rem, 11cqh, 5.75rem)/.86 var(--race); text-transform: uppercase; letter-spacing: -.015em; text-shadow: 0 2px 18px rgba(0,0,0,.6); }
 .gar__desc { margin: 0 0 10px; font: 600 clamp(1rem, 2.9cqh, 1.375rem)/1.25 var(--race); color: #dfe2e7; text-shadow: 0 1px 8px #000; }
 .gar__stats { display: grid; gap: 5px; width: min(100%, 300px); }
-.gar__stats li { display: grid; grid-template-columns: 68px 1fr; align-items: center; font: 600 1rem/1 var(--race); }
+.gar__stats li { display: grid; grid-template-columns: 84px 1fr; align-items: center; font: 600 1rem/1 var(--race); }
 .gar__stats span { height: 9px; background: repeating-linear-gradient(90deg, transparent 0 13px, rgba(6,7,9,.9) 13px 16px), linear-gradient(90deg, var(--lime) calc(var(--v) * 100%), rgba(255,255,255,.22) 0); transform: skewX(-20deg); }
 .gar__deck { grid-area: deck; min-width: 0; display: grid; gap: 10px; align-content: end; }
 .gar__tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 2px 6px; }
@@ -336,7 +336,7 @@ b { font-weight: 600; }
 .load__map .map__line { stroke: var(--lime); stroke-dasharray: 100; animation: trace 1s ease-out both; }
 .load__text { grid-row: 1; position: relative; }
 .load__text small { font: italic 700 clamp(1rem, 3.4cqh, 1.625rem)/1 var(--race); color: var(--lime); }
-.load__text b { display: block; font: italic 900 clamp(2.5rem, 15cqh, 8rem)/.84 var(--race); text-transform: uppercase; letter-spacing: -.02em; margin: 6px 0 14px; }
+.load__text b { display: block; font: italic 900 clamp(2.5rem, min(15cqh, 15cqw), 8rem)/1 var(--race); text-transform: uppercase; letter-spacing: -.02em; margin: 6px 0 14px; }
 .load__text p { margin: 0; max-width: 34ch; font: 600 clamp(1.0625rem, 3cqh, 1.375rem)/1.25 var(--race); color: #c3c7cf; }
 @keyframes trace { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
 

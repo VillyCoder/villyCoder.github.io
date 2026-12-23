@@ -20,7 +20,7 @@ export const gameHTML = () => `
   </div>
   <div class="game__pad" hidden>
     <button type="button" class="game__btn game__btn--nitro" data-hold="nitro" aria-label="Nitro: mantén pulsado">NITRO</button>
-    <button type="button" class="game__btn" data-hold="handbrake" aria-label="Freno de mano para derrapar: mantén pulsado">MANO</button>
+    <button type="button" class="game__btn" data-hold="handbrake" aria-label="Freno de mano para derrapar: mantén pulsado">DERRAPE</button>
     <button type="button" class="game__btn game__btn--brake" data-hold="brake" aria-label="Freno: mantén pulsado">FRENO</button>
   </div>
   <div class="game__shift" hidden>
@@ -38,12 +38,13 @@ export const gameHTML = () => `
     </div>
     <div class="menu">
       ${menuItem('garage', 'Entrar al garaje', 'Coche, circuito y rivales', true)}
+      ${menuItem('race', 'Carrera rápida', 'Con lo último que elegiste')}
       ${menuItem('full', 'Pantalla completa')}
     </div>
     <div class="game__foot">
       <ul class="game__keys">
         <li><kbd>←</kbd><kbd>→</kbd> girar</li><li><kbd>↑</kbd> nitro</li><li><kbd>↓</kbd> freno</li><li><kbd>Espacio</kbd> derrapar</li>
-        <li><kbd>C</kbd> cámara</li><li><kbd>V</kbd> atrás</li><li><kbd>E</kbd><kbd>Q</kbd> marchas</li><li><kbd>P</kbd> pausa</li>
+        <li><kbd>C</kbd> cámara</li><li><kbd>V</kbd> mirar atrás</li><li><kbd>E</kbd><kbd>Q</kbd> marchas</li><li><kbd>P</kbd> pausa</li>
         <li class="game__keys-touch">Acelera solo. Arrastra a la izquierda para girar y usa los botones de la derecha.</li>
       </ul>
       <div class="game__toggles">${audioButtons()}</div>
@@ -79,7 +80,7 @@ export const gameHTML = () => `
     <p class="game__best" data-best-line></p>
     <p class="game__save" data-save hidden>
       <a class="menu__item menu__item--main" target="_blank" rel="noopener" data-save-link><b>Guardar en GitHub</b></a>
-      <small>Se abre un aviso ya escrito en tu cuenta. Al enviarlo, GitHub repite tu carrera para comprobarla y la apunta en la tabla.</small>
+      <small>Se abre GitHub con tu marca ya escrita: un mensaje público con tu usuario. Al enviarlo, se repite tu carrera para comprobar el tiempo y se apunta en la tabla.</small>
     </p>
     <div class="menu menu--row">
       ${menuItem('race', 'Otra vez', '', true)}

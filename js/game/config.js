@@ -74,7 +74,7 @@ export const CFG = {
 
 // Modelos de coche: multiplicadores sobre el coche base. Marcas y nombres inventados.
 export const CARS = [
-  { id: 'kitsune', name: 'Kitsune RS', desc: 'Cupé ligero de propulsión', speed: 1.0, accel: 1.0, steer: 1.06, drift: 1.1 },
+  { id: 'kitsune', name: 'Kitsune RS', desc: 'Cupé ligero de propulsión trasera', speed: 1.0, accel: 1.0, steer: 1.06, drift: 1.1 },
   { id: 'raijin', name: 'Raijin GT', desc: 'Gran turismo, el rey de la autopista', speed: 1.045, accel: 0.96, steer: 0.95, drift: 0.94 },
   { id: 'hayabi', name: 'Hayabi Evo', desc: 'Berlina de rally con alerón', speed: 0.985, accel: 1.14, steer: 1.02, drift: 0.95 },
   { id: 'onibi', name: 'Onibi 86', desc: 'Clásico de montaña, puro derrape', speed: 0.96, accel: 1.04, steer: 1.12, drift: 1.2 },

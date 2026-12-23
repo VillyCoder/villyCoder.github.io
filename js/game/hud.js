@@ -79,7 +79,7 @@ export function makeHud(canvas) {
       ctx.lineWidth = r * 0.018;
       ctx.strokeStyle = i > 7 ? '#ff4058' : WHITE;
       ctx.stroke();
-      text(i, x + c * r * 0.66, y + s * r * 0.66 + r * 0.04, r * 0.11, i > 7 ? '#ff6b7c' : DIM, { align: 'center', slant: 0 });
+      if (i > 2 && i < 7) text(i, x + c * r * 0.66, y + s * r * 0.66 + r * 0.04, r * 0.11, DIM, { align: 'center', slant: 0 }); // el resto caería bajo la velocidad
     }
     ctx.save();
     ctx.shadowColor = isRedline ? '#ff2a48' : CYAN;
@@ -87,7 +87,7 @@ export function makeHud(canvas) {
     arc(x, y, r * 0.84, at(0), at(rpm), r * 0.05, isRedline ? '#ff2a48' : CYAN);
     const needle = at(rpm);
     ctx.beginPath();
-    ctx.moveTo(x + Math.cos(needle) * r * 0.46, y + Math.sin(needle) * r * 0.46);
+    ctx.moveTo(x + Math.cos(needle) * r * 0.72, y + Math.sin(needle) * r * 0.72);
     ctx.lineTo(x + Math.cos(needle) * r * 0.9, y + Math.sin(needle) * r * 0.9);
     ctx.lineWidth = r * 0.03;
     ctx.strokeStyle = WHITE;
@@ -197,7 +197,6 @@ export function makeHud(canvas) {
           ctx.lineTo(x + side * (w - 8 * u), y + 8 * u + h);
           ctx.stroke();
         }
-        text('REBUFO', x, y + 21 * u, 12 * u, CYAN, { align: 'center', glow: CYAN });
       }
     }
   }
@@ -235,6 +234,31 @@ export function makeHud(canvas) {
     }
   }
 
+  /** Aviso de curva cerrada: una flecha por cada 35 grados que va a girar la pista, del lado hacia el que gira. */
+  function drawTurn({ player, track }, w, h, u) {
+    const ahead = player.z + Math.max(18, player.speed * 0.7);
+    const change = track.sampleAt(ahead + 60).heading - track.sampleAt(ahead).heading;
+    const turn = Math.atan2(Math.sin(change), Math.cos(change));
+    if (Math.abs(turn) < 0.6) return;
+    const side = Math.sign(turn);
+    const count = Math.min(3, Math.floor(Math.abs(turn) / 0.6));
+    ctx.save();
+    ctx.lineWidth = 8 * u;
+    ctx.lineJoin = 'miter';
+    ctx.strokeStyle = count > 2 ? '#ff4058' : AMBER;
+    ctx.shadowColor = 'rgba(0,0,0,.8)';
+    ctx.shadowBlur = 6 * u;
+    for (let i = 0; i < count; i++) {
+      const x = w / 2 + side * (w * 0.2 + i * 22 * u);
+      ctx.beginPath();
+      ctx.moveTo(x, h * 0.34 - 18 * u);
+      ctx.lineTo(x + side * 15 * u, h * 0.34);
+      ctx.lineTo(x, h * 0.34 + 18 * u);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function draw(state) {
     const { sim, ghost, project, touch, now, reference } = state;
     const { width: w, height: h } = canvas;
@@ -244,6 +268,7 @@ export function makeHud(canvas) {
     ctx.clearRect(0, 0, w, h);
     drawNames(sim, project, u);
     drawCenter(sim, state, w, h, u);
+    if (state.mode === 'race') drawTurn(sim, w, h, u);
 
     const pad = 22 * u;
     const order = sim.standings();

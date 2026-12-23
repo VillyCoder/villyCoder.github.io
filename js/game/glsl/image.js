@@ -173,7 +173,22 @@ uniform vec4 uLens; // desenfoque, aberración, tiempo y nitro
 uniform vec3 uTint;
 uniform float uExposure;
 uniform vec2 uPixel;
+uniform mat4 uUnproject;      // de pantalla a mundo
+uniform vec4 uCarPlace[CARS]; // posición y rumbo; el jugador, el primero
+uniform int uCarCount;
 out vec4 fragment;
+/** ¿Cae este punto de la pantalla en alguno de los primeros coches? Van con la cámara: no se emborronan. */
+bool isCar(vec2 uv, int count) {
+  vec4 q = uUnproject * vec4(vec3(uv, texture(uDepth, uv).r) * 2. - 1., 1.);
+  vec3 p = q.xyz / q.w;
+  for (int i = 0; i < count; i++) {
+    vec3 to = p - uCarPlace[i].xyz;
+    vec2 ahead = vec2(cos(uCarPlace[i].w), sin(uCarPlace[i].w));
+    if (abs(dot(to.xz, ahead)) < 2.6 && abs(dot(to.xz, vec2(-ahead.y, ahead.x))) < 1.1 && to.y > .035 && to.y < 1.7) return true;
+  }
+  return false;
+}
+vec3 squeeze(vec3 c) { return c / (1. + max(c.r, max(c.g, c.b))); }
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * .1031);
   q += dot(q, q.yzx + 33.33);
@@ -187,12 +202,11 @@ vec3 film(vec3 x) {
 }
 void main() {
   vec2 middle = vUv - .5;
-  vec4 center = texture(uImage, vUv);
-  vec3 color = center.rgb;
+  vec3 color = texture(uImage, vUv).rgb;
   // afilado suave: devuelve el detalle que quita el suavizado de bordes
   vec3 around = texture(uImage, vUv + vec2(uPixel.x, 0.)).rgb + texture(uImage, vUv - vec2(uPixel.x, 0.)).rgb + texture(uImage, vUv + vec2(0., uPixel.y)).rgb + texture(uImage, vUv - vec2(0., uPixel.y)).rgb;
   color = max(color + clamp((color - around * .25) * .35, -.05 - color * .2, .05 + color * .2), 0.);
-  if (BLUR_SAMPLES > 0 && uLens.x > 0. && center.a > .5) {
+  if (BLUR_SAMPLES > 0 && uLens.x > 0. && !isCar(vUv, uCarCount)) {
     vec4 before = uReproject * vec4(vec3(vUv, texture(uDepth, vUv).r) * 2. - 1., 1.);
     vec2 motion = (vUv - (before.xy / before.w * .5 + .5)) * uLens.x;
     float size = length(motion);
@@ -200,18 +214,23 @@ void main() {
       motion *= min(1., .05 / max(size, 1e-5));
       float jitter = hash(gl_FragCoord.xy + uLens.z) - .5;
       float weight = 1.;
+      color = squeeze(color); // se promedia comprimido: un neón muy brillante no deja puntos sueltos
       for (int i = 0; i < BLUR_SAMPLES; i++) {
-        vec4 tap = texture(uImage, vUv + motion * ((float(i) + jitter) / float(BLUR_SAMPLES) - .5));
-        color += tap.rgb * tap.a;
-        weight += tap.a;
+        vec2 uv = vUv + motion * ((float(i) + jitter) / float(BLUR_SAMPLES) - .5);
+        if (isCar(uv, min(uCarCount, 1))) continue;
+        color += squeeze(texture(uImage, uv).rgb);
+        weight += 1.;
       }
       color /= weight;
+      color /= max(1. - max(color.r, max(color.g, color.b)), .02);
     }
   }
   float edge = dot(middle, middle);
   vec2 shift = middle * edge * uLens.y;
-  color.r = mix(color.r, texture(uImage, vUv + shift).r, .5);
-  color.b = mix(color.b, texture(uImage, vUv - shift).b, .5);
+  // solo la diferencia con la imagen nítida: así no deshace el desenfoque de un color y deja franjas
+  vec3 sharp = texture(uImage, vUv).rgb;
+  color.r = max(color.r + (texture(uImage, vUv + shift).r - sharp.r) * .5, 0.);
+  color.b = max(color.b + (texture(uImage, vUv - shift).b - sharp.b) * .5, 0.);
   vec3 bloom = texture(uBloom, vUv).rgb;
   color = mix(color, bloom, .035) + bloom * (.055 + uLens.w * .05);
   color *= uTint * (1. - edge * .9);

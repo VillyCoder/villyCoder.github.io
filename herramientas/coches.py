@@ -525,11 +525,11 @@ def tubo(camino, r, mat, color=None, lados=8, tapas=True):
     p = np.array(camino, float)
     t = np.gradient(p, axis=0)
     t /= np.linalg.norm(t, axis=1, keepdims=True)
-    guia = np.array([0, 0, 1.0]) if abs(t[:, 2]).mean() < 0.75 else np.array([1.0, 0, 0])
+    u = np.eye(3)[np.abs(t[0]).argmin()]
     a = np.arange(lados) / lados * 2 * math.pi
     s = []
-    for q, d in zip(p, t):
-        u = np.cross(d, guia)
+    for q, d in zip(p, t):  # el marco se arrastra de un punto al siguiente: nunca se retuerce ni degenera
+        u = u - d * (u @ d)
         u /= np.linalg.norm(u)
         w = np.cross(d, u)
         s.append([q + r * (math.cos(x) * u + math.sin(x) * w) for x in a])
@@ -1162,9 +1162,8 @@ def carroceria(f, lejos=False):
         labio, (v, inv) = extruir(b.V, borde, [embudo(rumbo * 0.005, 0.992)] if not lejos else [embudo(rumbo * 0.002, 0.999)], "plastico" if v_media(b, borde) < f.get("bicolor", 0) else "pintura")
         pared, (v, inv) = extruir(v, inv, [embudo(rumbo * hondo, k)], d.get("pared", "plastico"), d.get("color_pared"))
         medio += [labio, pared, tapar(v, inv, d.get("fondo", "rejilla"), d.get("color_fondo"))]
-        if "lente" in d:
-            if not (lejos and "zonas" in d):
-                (medio if lejos else cristal).append(incrustar(forma, 0.001, 0.0035, "cristal", d.get("tris_lente", 200), d["lente"]))
+        if "lente" in d and not lejos:  # de lejos el cristal es opaco y taparía las luces
+            cristal.append(incrustar(forma, 0.001, 0.0035, "cristal", d.get("tris_lente", 200), d["lente"]))
         for mat, puntos, color in d.get("zonas", []):  # secciones de piloto: trozos de la propia chapa hundidos
             medio.append(incrustar(Forma(d["vista"], redondear(puntos, 0.012)), 0, 0.004 if lejos else 0.014, mat, 60, color))
         for op in d.get("opticas", []):
@@ -1407,6 +1406,7 @@ def terminar(mallas):
     pintura = m.M == 0
     m.UV[falta & pintura] = uv_pintura(m)[falta & pintura]
     m.UV[falta & ~pintura] = uv_metros(m)[falta & ~pintura]
+    assert np.isfinite(m.V).all() and np.isfinite(m.N).all() and np.isfinite(m.UV).all(), "vértices sin valor"
     a, b, c = (m.V[m.F[:, i]] for i in range(3))
     return m.elegir(np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-10)
 

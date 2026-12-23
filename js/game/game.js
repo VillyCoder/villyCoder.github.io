@@ -351,13 +351,13 @@ export async function createGame(root) {
     });
   }
 
-  /** Baja la resolución si la tarjeta gráfica no llega y la recupera si va sobrada. */
+  /** Baja la resolución si la tarjeta gráfica no llega. */
   let quality = 1;
   let slowFrames = 0;
   function adaptQuality(frameSeconds) {
     if (frameSeconds > 0.2) return; // un parón suelto (cambio de pestaña) no cuenta
     slowFrames = Math.max(0, slowFrames + (frameSeconds > 0.0215 ? 1 : -0.35));
-    if (slowFrames < 40 || quality <= MIN_QUALITY) return;
+    if (slowFrames < 18 || quality <= MIN_QUALITY) return;
     quality = Math.max(MIN_QUALITY, quality * 0.82);
     slowFrames = 0;
     resize();
@@ -407,7 +407,7 @@ export async function createGame(root) {
       sprites: effects.sprites,
       marks: effects.marks,
       time: clock,
-      lens: { blur: reducedMotion ? 0 : isBurning ? 1.25 : 0.8, aberration: isBurning ? 0.075 : 0.022, nitro: isBurning ? 1 : 0 },
+      lens: { blur: reducedMotion ? 0 : isBurning ? 0.9 : 0.55, aberration: isBurning ? 0.075 : 0.022, nitro: isBurning ? 1 : 0 },
       tint: [1, 1, 1].map(v => v * (1 - flash)),
       mirrorAt: [target.position[0], target.position[1] + 0.95, target.position[2]],
     });
