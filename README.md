@@ -90,3 +90,12 @@ en su cabecera.
 ```sh
 node herramientas/sonidos.mjs <carpeta con los wav>
 ```
+
+## Licencia
+
+Dev Circuit © 2026 Antonio Vilarta Gil. Se publica con la licencia [PolyForm Strict 1.0.0](LICENSE.md): se puede ver el
+código y usar el juego sin fines comerciales, pero no modificarlo, redistribuirlo ni venderlo. Cubre `js/game/`,
+`herramientas/`, `assets/juego/` y los estilos del juego en `css/style.css`. Las grabaciones de Freesound en que se basan
+los sonidos siguen siendo CC0.
+
+El resto de la web (textos, diseño, foto y vídeos de los proyectos) no entra en la licencia: todos los derechos reservados.
