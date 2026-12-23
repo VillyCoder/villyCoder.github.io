@@ -199,20 +199,53 @@ for (const link of navLinks) sectionObserver.observe($(link.hash));
 
 /* ---------- Juego: se descarga al pulsar ---------- */
 const gameButton = $('#loadGame');
+const REOPEN_KEY = 'dc-reabrir'; // en sessionStorage: la página se ha recargado para abrir el juego con los archivos al día
 let isGameRequested = false;
+let hasFailed = false;
+let isReopened = false;
+let hasStorage = true;
+try {
+  isReopened = sessionStorage.getItem(REOPEN_KEY) !== null;
+  sessionStorage.removeItem(REOPEN_KEY);
+} catch {
+  hasStorage = false; // sin almacenamiento no se recarga solo: podría no parar nunca
+}
+
+/**
+ * Tras publicar una versión, el navegador puede mezclar archivos guardados de la anterior con los nuevos, y un módulo
+ * que falla ya no se vuelve a pedir en la misma página: se piden todos otra vez y se recarga.
+ */
+async function refreshGame() {
+  const files = performance.getEntriesByType('resource').map(entry => entry.name).filter(url => /\/(js|assets\/juego)\//.test(url));
+  await Promise.all(files.map(url => fetch(url, { cache: 'reload' })));
+  if (hasStorage) sessionStorage.setItem(REOPEN_KEY, '1');
+  location.reload();
+}
 async function openGame() {
   if (isGameRequested) return;
   isGameRequested = true;
   gameButton.disabled = true;
   gameButton.textContent = 'Cargando…';
   try {
-    const { createGame } = await import('./game/game.js');
+    if (hasFailed) return await refreshGame();
+    const { createGame } = await import('./game/game.js').catch(async error => {
+      if (isReopened || !hasStorage) throw error;
+      console.warn(error);
+      await refreshGame().catch(() => { throw error; });
+      return new Promise(() => {}); // la página se está recargando
+    });
     await createGame($('#game'), share => isGameRequested && (gameButton.textContent = `Cargando… ${Math.round(share * 100)} %`));
   } catch (error) {
     isGameRequested = false;
+    hasFailed = true;
     gameButton.disabled = false;
     gameButton.textContent = `No se pudo cargar (${error.message}). Reintentar`;
     console.error(error);
   }
 }
 gameButton.addEventListener('click', openGame);
+if (isReopened) {
+  $('#juego').scrollIntoView();
+  openGame();
+}
+
