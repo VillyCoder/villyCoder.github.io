@@ -288,28 +288,27 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
       },
     };
   }
-  /** Sube un .pack y deja cada pieza lista para pintarse. */
-  function uploadPack({ pieces, body }) {
-    const [vertices, indices] = [gl.createBuffer(), gl.createBuffer()];
-    gl.bindVertexArray(null);
-    gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
-    gl.bufferData(gl.ARRAY_BUFFER, body, gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, body, gl.STATIC_DRAW);
-    return Object.fromEntries(Object.entries(pieces).map(([name, piece]) => {
+  /**
+   * Sube un .pack y deja cada pieza lista para pintarse. Cada una va en su propio búfer: Safari guarda copias
+   * del búfer entero al pintar, y con todas las piezas juntas gastaba gigas y el iPhone cerraba la página.
+   */
+  function uploadPack({ pieces }) {
+    return Object.fromEntries(Object.entries(pieces).map(([name, { vertices, indices, count, scale }]) => {
       const array = gl.createVertexArray();
       gl.bindVertexArray(array);
-      gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
-      const [stride, start] = [PIECE_VERTEX_BYTES, piece.vertices];
-      attribute(0, 3, gl.SHORT, false, stride, start);
-      attribute(1, 1, gl.UNSIGNED_SHORT, false, stride, start + 6);
-      attribute(2, 3, gl.BYTE, true, stride, start + 8);
-      attribute(3, 1, gl.UNSIGNED_BYTE, true, stride, start + 11);
-      attribute(4, 2, gl.FLOAT, false, stride, start + 12);
-      attribute(5, 3, gl.UNSIGNED_BYTE, true, stride, start + 20);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+      const stride = PIECE_VERTEX_BYTES;
+      attribute(0, 3, gl.SHORT, false, stride, 0);
+      attribute(1, 1, gl.UNSIGNED_SHORT, false, stride, 6);
+      attribute(2, 3, gl.BYTE, true, stride, 8);
+      attribute(3, 1, gl.UNSIGNED_BYTE, true, stride, 11);
+      attribute(4, 2, gl.FLOAT, false, stride, 12);
+      attribute(5, 3, gl.UNSIGNED_BYTE, true, stride, 20);
       gl.bindVertexArray(null);
-      return [name, { ...piece, array }];
+      return [name, { array, count, scale }];
     }));
   }
   const cityPieces = uploadPack(cityPack);
@@ -374,7 +373,7 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
             gl.vertexAttribDivisor(6 + i, 1);
           }
           program.set({ uScale: piece.scale });
-          gl.drawElementsInstanced(gl.TRIANGLES, piece.count, gl.UNSIGNED_INT, piece.indices, count);
+          gl.drawElementsInstanced(gl.TRIANGLES, piece.count, gl.UNSIGNED_INT, 0, count);
         }
       },
       get size() { return draws.reduce((sum, d) => sum + (d.piece.count / 3) * d.count, 0); },
@@ -518,7 +517,7 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
   function drawPart(program, { piece, matrix }) {
     program.set({ uModel: matrix, uScale: piece.scale });
     gl.bindVertexArray(piece.array);
-    gl.drawElements(gl.TRIANGLES, piece.count, gl.UNSIGNED_INT, piece.indices);
+    gl.drawElements(gl.TRIANGLES, piece.count, gl.UNSIGNED_INT, 0);
   }
   function dressCar({ look, brake = 0, flame = 0, ghost = 0, order = -1 }, view) {
     const { car } = programs;

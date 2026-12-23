@@ -14,7 +14,7 @@ invariant gl_Position;
 out vec3 vWorld, vLocal, vNormal, vColor;
 out vec2 vUv;
 out float vShade;
-flat out int vMaterial;
+out float vMaterial; // sin «flat»: Safari copiaría los índices del coche en cada pintada; en un triángulo es siempre el mismo
 void main() {
   vLocal = aPosition * uScale;
   vec4 world = uModel * vec4(vLocal, 1.);
@@ -23,7 +23,7 @@ void main() {
   vColor = aColor * aColor;
   vUv = aUv;
   vShade = aShade;
-  vMaterial = int(aMaterial + .5);
+  vMaterial = aMaterial;
   gl_Position = uCamera * world;
 }`;
 
@@ -36,7 +36,7 @@ export const car = {
 in vec3 vWorld, vLocal, vNormal, vColor;
 in vec2 vUv;
 in float vShade;
-flat in int vMaterial;
+in float vMaterial;
 uniform sampler2D uSkin; // pintura, vinilos y juntas
 uniform sampler2D uPlate;
 uniform vec3 uLed, uRim, uPaint;
@@ -56,7 +56,7 @@ void main() {
   Surface s = Surface(vWorld, n, toEye, vColor, .5, 0., vShade);
   vec3 glow = vec3(0.);
   float coat = 0., opacity = 1.;
-  int m = vMaterial;
+  int m = int(vMaterial + .5);
   if (m == 0) {
     vec4 skin = texture(uSkin, vUv);
     s.albedo = skin.rgb * skin.rgb;
