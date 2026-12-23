@@ -575,35 +575,6 @@ def pizarra(t):
     return color, h, 0.54 + 0.07 * t.azar(q, -1, 1) + 0.02 * capa + 0.22 * np.maximum(liquen, musgo), 0.5
 
 
-def adoquin(t):
-    n = 22
-    # Aparejo de arcos segmentados: las hiladas se curvan con dos arcos por textura.
-    u = (t.X % 1.0) - 0.5
-    y = t.Y + 0.36 * u * u + 0.0018 * t.ruido(0.15, 0.03, 1.2)
-    anchos = [(lambda w: w / w.sum() * t.L)(t.rng.uniform(0.80, 1.20, n)) for _ in range(n)]
-    q, lx, ly, hw, hh = t.hiladas([t.L / n] * n, anchos, [(f % 2) * 0.045 for f in range(n)], y=y)
-    lx = lx + 0.36 * 2 * u * ly * 0.8 + 0.0016 * t.ruido(0.06, 0.02, 1.2)  # las juntas siguen el radio del arco
-    ly = ly + lx * t.azar(q, -0.05, 0.05)
-    d = caja(lx, ly, hw - 0.0045 - t.azar(q, 0, 0.003), hh - 0.0045, 0.015) + 0.0014 * t.baraja(t.ruido(0.06, 0.016, 1.2), q)
-    cara = suave(0.003, -0.006, d)
-    domo = np.sqrt(np.clip(-d / 0.045, 0, 1))
-    medio, grano, arena = t.baraja(t.ruido(0.06, 0.008, 1), q), t.ruido(0.008, 0.002, 0.1), t.ruido(0.012, 0.003, 0.3)
-    h = (cara * (0.006 + 0.0085 * domo + t.azar(q, -0.0025, 0.0025) + t.inclina(q, lx, ly, 0.045) + medio * 0.0004 + grano * 0.00006)
-         + (1 - cara) * (arena * 0.0007 + t.ruido(0.3, 0.03, 1) * 0.001))
-    tonos = np.array([(.47, .465, .455), (.42, .42, .42), (.51, .49, .46), (.45, .425, .40), (.375, .38, .385), (.49, .445, .415)], F)
-    color = tonos[t.rng.integers(0, 6, q.max() + 1)][q] * (1 + t.azar(q, -0.10, 0.10) + 0.05 * medio)[..., None]
-    # Granito: cuarzo claro y mica negra.
-    color *= (1 + 0.10 * grano)[..., None]
-    color = mezcla(color, (.17, .17, .17), 0.6 * suave(1.5, 2.3, t.ruido(0.007, 0.003, 0.1)))
-    pulido = suave(0.35, 0.9, domo)
-    color = mezcla(color, (.245, .23, .205), 0.55 * (1 - pulido))
-    junta = np.array([.205, .185, .155], F) * (1 + 0.16 * arena)[..., None]
-    junta = mezcla(junta, (.185, .21, .11), 0.7 * suave(0.5, 1.7, t.ruido(0.35, 0.02, 1)))
-    color = mezcla(junta, color, cara)
-    color *= (1 - 0.12 * suave(0, 2, t.ruido(0.9, 0.04, 1.1)))[..., None]
-    return color, h, 0.93 - cara * (0.16 + 0.22 * pulido) + 0.03 * medio, 0.40
-
-
 def hierba(t):
     M = 2 * N  # se dibuja al doble y se reduce para suavizar las briznas
     nube, calva = t.ruido(1.2, 0.08, 1.2), t.ruido(0.5, 0.04, 1)
@@ -642,7 +613,7 @@ def hierba(t):
 # Metros que cubre un lado de cada textura.
 MATERIALES = {
     hormigon: 3, ladrillo: 2, piedra: 3, enlucido: 3, azulejo: 1.5, madera: 2, metal_pintado: 2, galvanizado: 2,
-    asfalto: 4, acera: 3, tierra: 4, corteza: 1.5, pizarra: 2, adoquin: 2, hierba: 3,
+    asfalto: 4, acera: 3, tierra: 4, corteza: 1.5, pizarra: 2, hierba: 3,
 }
 TOPE_KB = 460
 

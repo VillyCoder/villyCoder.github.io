@@ -141,7 +141,7 @@ void main() {
   }
   sum /= 8.;
   float peak = max(sum.r, max(sum.g, sum.b));
-  if (uThreshold > 0.) sum *= min(1., 26. / max(peak, .001)); // que un solo punto no queme media imagen
+  if (uThreshold > 0.) sum = peak >= 0. && peak < 6e4 ? sum * min(1., 26. / max(peak, .001)) : vec3(0.); // ni un punto muy brillante quema media imagen ni uno inválido la apaga
   fragment = vec4(sum, 1.);
 }`,
 };

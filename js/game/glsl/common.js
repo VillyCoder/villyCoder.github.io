@@ -95,9 +95,9 @@ uniform vec4 uHaze; // color y densidad
 vec3 addHaze(vec3 color, vec3 world, vec3 eye) {
   float d = distance(world, eye);
   float amount = 1. - exp(-d * uHaze.a * (1. + .8 * exp(-max(world.y - eye.y + 2., 0.) * .12)));
-  // la bruma toma el color de lo que hay alrededor
+  // la bruma cercana toma el color de lo que hay alrededor; la lejana, el del horizonte
   vec3 glow = textureLod(uMirror, (world - eye) / max(d, .01), 5.).rgb;
-  return mix(color, mix(uHaze.rgb, min(glow, vec3(.3)), .45), amount);
+  return mix(color, mix(uHaze.rgb, min(glow, vec3(.3)), .45 * (1. - amount)), amount);
 }`;
 
 /** Luz física: lámparas fijas por rejilla, coches en marcha y espejo del entorno. */
@@ -122,8 +122,8 @@ struct Surface { vec3 p, n, v, albedo; float rough, metal, shade; };
 vec3 specular(Surface s, vec3 l, vec3 f0, float spread) {
   float a = clamp(s.rough * s.rough + spread, .002, 1.);
   float tight = s.rough * s.rough / a; // una luz con tamaño reparte el brillo
-  vec3 h = normalize(l + s.v);
-  float nh = max(dot(s.n, h), 0.), nl = max(dot(s.n, l), 0.), nv = max(dot(s.n, s.v), .02), lh = max(dot(l, h), 0.);
+  vec3 h = normalize(l + s.v + 1e-5);
+  float nh = clamp(dot(s.n, h), 0., 1.), nl = max(dot(s.n, l), 0.), nv = max(dot(s.n, s.v), .02), lh = clamp(dot(l, h), 0., 1.);
   float a2 = a * a, d = nh * nh * (a2 - 1.) + 1.;
   float k = a * .5;
   float visible = .25 / ((nl * (1. - k) + k) * (nv * (1. - k) + k));
@@ -198,7 +198,7 @@ vec3 lampLight(Surface s, vec3 f0, vec3 diffuse) {
     float d2 = dot(to, to), edge = d2 / (place.w * place.w);
     if (edge > 1.) continue;
     vec4 glow = texelFetch(uLights, at + ivec2(1, 0), 0);
-    float inverse = inversesqrt(d2);
+    float inverse = inversesqrt(max(d2, 1e-4));
     vec3 l = to * inverse;
     float nl = dot(s.n, l);
     if (nl < -.1) continue;
@@ -210,7 +210,7 @@ vec3 lampLight(Surface s, vec3 f0, vec3 diffuse) {
 }
 vec3 mirrorLight(Surface s, vec3 f0) {
   vec3 r = reflect(-s.v, s.n);
-  float nv = max(dot(s.n, s.v), 0.);
+  float nv = clamp(dot(s.n, s.v), 0., 1.); // un pelo por encima de 1, pow() daría un píxel inválido
   vec3 f = f0 + (max(vec3(1. - s.rough), f0) - f0) * pow(1. - nv, 5.);
   return min(textureLod(uMirror, r, sqrt(s.rough) * 7.).rgb, vec3(12.)) * f;
 }

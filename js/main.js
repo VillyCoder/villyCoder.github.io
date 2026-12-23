@@ -211,7 +211,7 @@ async function openGame() {
   } catch (error) {
     isGameRequested = false;
     gameButton.disabled = false;
-    gameButton.textContent = 'No se pudo cargar. Reintentar';
+    gameButton.textContent = `No se pudo cargar (${error.message}). Reintentar`;
     console.error(error);
   }
 }

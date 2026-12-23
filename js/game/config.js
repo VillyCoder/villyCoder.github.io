@@ -2,21 +2,25 @@
 export const CFG = {
   laps: 2,
   step: 1 / 60,           // la simulación siempre avanza a este paso, para que las repeticiones cuadren
-  timeLimit: 240,         // si se acaba, gana quien vaya delante
+  timeLimit: 300,         // si se acaba, gana quien vaya delante
   countdown: 3,
   gravity: 24,
   kmh: 4.2,               // m/s a km/h del marcador
 
   // Coche base (cada modelo lo multiplica)
-  maxSpeed: 64,
-  accel: 7.6,             // punta en unos 10 s
-  brake: 36,
+  maxSpeed: 56,
+  accel: 7.6,             // punta en unos 9 s
+  brake: 34,
+  engineBrake: 5,         // m/s² que se pierden al soltar el acelerador; a tope, el aire suma otro tanto
   slopePull: 8,           // cuánto frenan las subidas y empujan las bajadas
 
   // Dirección: el giro lo limita el volante a baja velocidad y el agarre a alta
-  turnMax: 1.35,          // rad/s
-  lateralGrip: 37,        // m/s²
-  steerResponse: 7,       // rapidez con la que las ruedas siguen al mando
+  turnMax: 1.75,          // rad/s
+  lateralGrip: 40,        // m/s²
+  brakeGrip: 0.72,        // parte del agarre que queda para girar mientras se frena a fondo
+  liftGrip: 1.1,          // al soltar el acelerador el morro entra mejor
+  cornerDrag: 5,          // m/s² que se pierden con el volante a fondo
+  steerResponse: 9,       // rapidez con la que las ruedas siguen al mando
   selfAlign: 1.5,         // con el mando suelto el coche se endereza solo
 
   // Derrape: el morro se cruza con inercia; cuanto más cruzado, más cierra la curva
@@ -33,22 +37,22 @@ export const CFG = {
 
   // Caja de cambios: tope de cada marcha (fracción de la velocidad máxima) y empuje
   gearTop: [0.2, 0.37, 0.54, 0.7, 0.86, 1.0],
-  gearAccel: [1.75, 1.4, 1.1, 0.85, 0.66, 0.5],
+  gearAccel: [1.75, 1.4, 1.1, 0.85, 0.66, 0.5], // la caja cambia sola
   shiftUpRpm: 0.96,
   shiftDownRpm: 0.62,     // baja si las vueltas caen de aquí (respecto al tope de la marcha inferior)
   shiftCut: 0.16,         // sin empuje al cambiar
   lugRpm: 0.4,            // por debajo, la marcha larga empuja menos
   idleRpm: 0.14,
 
-  // Nitro: se gasta mientras se mantiene pulsado
+  // Nitro: no se rellena solo, hay que ganarlo derrapando o a rebufo
   nitroStart: 0.4,
-  nitroSeconds: 3.4,      // lo que dura el depósito lleno
-  nitroFactor: 1.17,
-  nitroAccel: 24,
-  nitroPerSecond: 0.014,
-  nitroFromDrift: 0.3,    // por segundo yendo cruzado del todo
-  nitroFromDraft: 0.09,
-  startWindow: 0.45,      // salida perfecta: pisar nitro en este margen antes del verde
+  nitroSeconds: 3,        // lo que dura el depósito lleno
+  nitroMinimum: 0.2,      // con menos no prende, y al vaciarse hay que soltar el botón
+  nitroFactor: 1.16,
+  nitroAccel: 12,
+  nitroFromDrift: 0.11,   // por segundo yendo cruzado del todo
+  nitroFromDraft: 0.03,
+  startWindow: 0.45,      // salida perfecta: pisar el acelerador en este margen antes del verde
   startNitro: 0.3,
 
   // Rebufo: detrás de un rival se carga la barra y al llenarse empuja
@@ -61,15 +65,20 @@ export const CFG = {
   draftMinSpeed: 0.5,     // hace falta ir rápido
 
   // Rivales: velocidad respecto a la del jugador según la dificultad, del más lento al más rápido
-  levels: { facil: [0.86, 0.92], normal: [0.925, 0.985], dificil: [0.965, 1.02] },
+  levels: { facil: [0.8, 0.87], normal: [0.89, 0.955], dificil: [0.965, 1.02] },
   rubberGap: 160,         // metros de ventaja o retraso a los que la ayuda es máxima
   rubberAhead: 0.05,
-  rubberBehind: 0.04,
+  rubberBehind: 0.05,
 
   // Choques
   carLength: 4.4,
   carWidth: 1.86,
-  wallScrape: 9,          // m/s² que se pierden rozando la valla
+  wallDrag: 38,           // m/s² que se pierden rozando el muro…
+  wallSpeed: 0.34,        // …hasta quedar en esta parte de la velocidad punta
+
+  // Tráfico: circula en el mismo sentido que la carrera
+  trafficGap: 170,        // m de pista por vehículo
+  trafficStart: 160,      // m libres tras la salida
 };
 
 // Modelos de coche: multiplicadores sobre el coche base. Marcas y nombres inventados.
@@ -78,6 +87,14 @@ export const CARS = [
   { id: 'raijin', name: 'Raijin GT', desc: 'Gran turismo, el rey de la autopista', speed: 1.045, accel: 0.96, steer: 0.95, drift: 0.94 },
   { id: 'hayabi', name: 'Hayabi Evo', desc: 'Berlina de rally con alerón', speed: 0.985, accel: 1.14, steer: 1.02, drift: 0.95 },
   { id: 'onibi', name: 'Onibi 86', desc: 'Clásico de montaña, puro derrape', speed: 0.96, accel: 1.04, steer: 1.12, drift: 1.2 },
+];
+
+// Vehículos de la calle: pieza de ciudad.pack, velocidad en m/s y cuánto pesan respecto a un coche de carreras.
+export const TRAFFIC = [
+  { piece: 'taxi', speed: 16, length: 4.7, width: 1.95, weight: 1.6 },
+  { piece: 'furgoneta', speed: 14.5, length: 3.6, width: 1.9, weight: 1.6 },
+  { piece: 'taxi', speed: 17, length: 4.7, width: 1.95, weight: 1.6 },
+  { piece: 'autobus', speed: 12.5, length: 11.2, width: 2.6, weight: 6 },
 ];
 
 export const PAINTS = ['#d8143c', '#f2f0ea', '#14161c', '#1546d6', '#f5b50a', '#5b2fd0', '#0f9d7a', '#ff6a13', '#ff5fa2', '#8a94a3'];

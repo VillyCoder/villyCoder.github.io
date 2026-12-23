@@ -16,8 +16,8 @@ function parseRun(body) {
   if (typeof body !== 'string' || body.length > MAX_BODY) return null;
   const block = body.match(/^```json\r?\n(.+)\r?\n```/m);
   try {
-    const { map, car, gearbox, isPerfect, replay } = JSON.parse(block[1]);
-    return { map, car, gearbox, isPerfect: isPerfect === true, replay };
+    const { map, car, isPerfect, replay } = JSON.parse(block[1]);
+    return { map, car, isPerfect: isPerfect === true, replay };
   } catch {
     return null;
   }
@@ -37,7 +37,7 @@ export function judge(issue, records) {
   const time = verifyRecord(run);
   if (time === null) return { message: 'No se apunta: al repetir la carrera con la versión actual del juego, el coche no llega a meta.' };
 
-  const { map, car, gearbox, isPerfect, replay } = run;
+  const { map, car, isPerfect, replay } = run;
   const track = MAPS[map].name;
   const table = records[map] ?? [];
   if (table.some(r => r.name !== name && r.replay === replay)) return { message: 'No se apunta: esta repetición ya la envió otra persona.' };
@@ -45,7 +45,7 @@ export function judge(issue, records) {
   if (previous && previous.time <= time) {
     return { message: `Comprobado: ${formatTime(time)} en ${track}, pero no mejora tu marca de ${formatTime(previous.time)}.` };
   }
-  const entry = { name, time, car, gearbox, isPerfect, replay, date: issue.created_at };
+  const entry = { name, time, car, isPerfect, replay, date: issue.created_at };
   // la ordenación es estable: a igual tiempo, queda delante quien llegó antes
   const updated = [...table.filter(r => r !== previous), entry].sort((a, b) => a.time - b.time).slice(0, TOP);
   const place = updated.indexOf(entry) + 1;

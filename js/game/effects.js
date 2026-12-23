@@ -14,7 +14,7 @@ const linear = hex => toRgb(hex).map(v => (v / 255) ** 2);
 
 export function makeEffects({ density = 1 } = {}) {
   let particles = [];
-  const sprites = { data: new Float32Array((MAX_PARTICLES + RAIN_DROPS + LEAVES + 200) * SPRITE_FLOATS), count: 0 };
+  const sprites = { data: new Float32Array((MAX_PARTICLES + RAIN_DROPS + LEAVES + 300) * SPRITE_FLOATS), count: 0 };
   const marks = { data: new Float32Array(MAX_MARKS * 6 * MARK_FLOATS), count: 0 };
   let nextMark = 0;
   const lastWheel = new Map(); // rueda → último par de puntos de su marca
@@ -104,9 +104,10 @@ export function makeEffects({ density = 1 } = {}) {
     }
   }
 
-  function step({ cars, map, eye, velocity, time, dt }) {
+  function step({ cars, traffic, map, eye, velocity, time, dt }) {
     sprites.count = 0;
     for (const c of cars) if (!c.ghost) trail(c, map, eye);
+    for (const v of traffic) streetLights(v, eye);
     particles = particles.filter(q => (q.age += dt) < q.life);
     for (const q of particles) {
       const slow = Math.exp(-q.drag * dt);
@@ -152,6 +153,18 @@ export function makeEffects({ density = 1 } = {}) {
     for (const p of tails) {
       const glare = clamp(-facing(p), 0, 1) * lerp(0.35, 1.6, brake);
       addSprite(p, lerp(0.3, 0.55, brake), [glare, glare * 0.03, glare * 0.02], 0, [0, 0, 0], SHAPES.glow);
+    }
+  }
+
+  /** Pilotos del tráfico: puntos rojos que avisan de lejos. */
+  function streetLights({ position, heading, length, brake }, eye) {
+    const [c, s] = [Math.cos(heading), Math.sin(heading)];
+    const isBehind = (eye[0] - position[0]) * c + (eye[2] - position[2]) * s < 0;
+    if (!isBehind) return;
+    const glare = lerp(2.2, 5, brake);
+    for (const side of [-0.72, 0.72]) {
+      const back = length / 2 + 0.05;
+      addSprite([position[0] - c * back - s * side, position[1] + 0.8, position[2] - s * back + c * side], 0.6, [glare, glare * 0.03, glare * 0.02], 0, [0, 0, 0], SHAPES.glow);
     }
   }
 

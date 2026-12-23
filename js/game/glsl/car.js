@@ -44,9 +44,9 @@ uniform float uBrake, uFlame, uGhost, uTime, uWet, uLampPower;
 out vec4 fragment;
 ${NOISE}${LIGHTING}${FOG}
 void main() {
-  vec3 n = normalize(vNormal);
+  vec3 n = normalize(vNormal + 1e-6);
   vec3 toEye = normalize(uEye - vWorld);
-  float facing = max(dot(n, toEye), 0.);
+  float facing = clamp(dot(n, toEye), 0., 1.);
   float away = distance(uEye, vWorld);
   if (uGhost > 0.) { // fantasma: solo el contorno, a rayas
     if (hash(gl_FragCoord.xy) > .16 + pow(1. - facing, 1.5) * .7) discard;

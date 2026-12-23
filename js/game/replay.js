@@ -15,8 +15,8 @@ export const MAX_REPLAY_LENGTH = MAX_FRAMES * 2; // letras; con un mando distint
 // dura (de 1 a RUN); de ahí en adelante, cuántas veces RUN se alarga el mando anterior.
 // Todas las letras pueden ir en una dirección web sin escaparse.
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-const CODES = (STEER_STEPS * 2 + 1) * 24;
-const RUN = 18;
+const CODES = (STEER_STEPS * 2 + 1) * 16;
+const RUN = 24;
 const EXTEND = CODES * RUN;
 const MAX_EXTENSION = 4096 - EXTEND;
 const toPair = n => LETTERS[n >> 6] + LETTERS[n & 63];
@@ -24,11 +24,11 @@ const toPair = n => LETTERS[n >> 6] + LETTERS[n & 63];
 /** Redondea el volante a las posiciones que se guardan. La carrera se corre ya con ese valor. */
 export const quantizeSteer = steer => Math.round(clamp(steer, -1, 1) * STEER_STEPS) / STEER_STEPS;
 
-const packInput = ({ steer, brake, handbrake, nitro, shift }) =>
-  (Math.round(steer * STEER_STEPS) + STEER_STEPS) * 24 + (shift + 1) * 8 + (brake ? 4 : 0) + (handbrake ? 2 : 0) + (nitro ? 1 : 0);
+const packInput = ({ steer, gas, brake, handbrake, nitro }) =>
+  (Math.round(steer * STEER_STEPS) + STEER_STEPS) * 16 + (gas ? 8 : 0) + (brake ? 4 : 0) + (handbrake ? 2 : 0) + (nitro ? 1 : 0);
 const unpackInput = code => ({
-  steer: Math.floor(code / 24) / STEER_STEPS - 1,
-  shift: (Math.floor(code / 8) % 3) - 1,
+  steer: (code >> 4) / STEER_STEPS - 1,
+  gas: Boolean(code & 8),
   brake: Boolean(code & 4),
   handbrake: Boolean(code & 2),
   nitro: Boolean(code & 1),
@@ -69,8 +69,8 @@ export function decodeReplay(text) {
 }
 
 /** Contrarreloj que repite `inputs`: cada llamada a next() avanza un paso. */
-export function playReplay(track, { car, gearbox, isPerfect }, inputs) {
-  const sim = createSim(track, { playerDef: { car }, gearbox, solo: true });
+export function playReplay(track, { car, isPerfect }, inputs) {
+  const sim = createSim(track, { playerDef: { car }, solo: true });
   if (isPerfect) sim.perfectStart(sim.player);
   let frame = 0;
   return {
@@ -90,14 +90,14 @@ export function playReplay(track, { car, gearbox, isPerfect }, inputs) {
  * Cada carrera tiene un solo texto posible: con relleno o escrita de otra forma, una copia pasaría por nueva.
  * Es lo que ejecuta GitHub antes de apuntar un récord.
  */
-export function verifyRecord({ map, car, gearbox, isPerfect, replay }) {
-  if (typeof map !== 'string' || !Object.hasOwn(MAPS, map) || !CARS.some(c => c.id === car) || !['auto', 'manual'].includes(gearbox)) return null;
+export function verifyRecord({ map, car, isPerfect, replay }) {
+  if (typeof map !== 'string' || !Object.hasOwn(MAPS, map) || !CARS.some(c => c.id === car)) return null;
   const inputs = decodeReplay(replay);
   if (!inputs) return null;
   const recorder = makeRecorder();
   inputs.forEach(recorder.add);
   if (recorder.encode() !== replay) return null;
-  const run = playReplay(buildTrack(MAPS[map]), { car, gearbox, isPerfect: isPerfect === true }, inputs);
+  const run = playReplay(buildTrack(MAPS[map]), { car, isPerfect: isPerfect === true }, inputs);
   let frames = 0;
   for (; !run.isOver; frames++) run.next();
   if (frames < inputs.length) return null;

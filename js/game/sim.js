@@ -2,7 +2,7 @@
 // misma semilla y los mismos mandos: por eso una carrera se guarda como una lista de pulsaciones.
 // Cada coche vive en coordenadas de pista: z (metros recorridos), x (metros a la derecha del centro)
 // e yaw (rumbo respecto a la pista). Lo que pasa se anota en `events` para que otros lo pinten y suenen.
-import { CFG, CARS, RACERS } from './config.js';
+import { CFG, CARS, RACERS, TRAFFIC } from './config.js';
 import * as rules from './rules.js';
 import { makeDriver, speedProfile } from './ai.js';
 import { cos, sin } from './dmath.js';
@@ -10,22 +10,22 @@ import { clamp, lerp, seededRandom } from './util.js';
 
 const START_GRID = ['claude', 'chatgpt', 'gemini', 'deepseek', 'villy', 'grok']; // de delante a atrás
 const MAX_YAW = 1.2;
-const NO_INPUT = { steer: 0, brake: false, handbrake: false, nitro: false, shift: 0 };
+const NO_INPUT = { steer: 0, gas: false, brake: false, handbrake: false, nitro: false };
 const TAKEOFF_HEIGHT = 0.03; // m; por debajo es solo una junta entre muestras
 const DRIFT_REWARD_SCORE = 60; // puntos a partir de los que un derrape se celebra
 
 /**
- * `solo` corre sin rivales (contrarreloj). `playerDef` lleva el coche elegido; su aspecto da igual aquí.
+ * `solo` corre sin rivales ni tráfico (contrarreloj). `playerDef` lleva el coche elegido; su aspecto da igual aquí.
  */
-export function createSim(track, { playerDef, level = 'normal', gearbox = 'auto', solo = false, seed = 1 } = {}) {
+export function createSim(track, { playerDef, level = 'normal', hasTraffic = false, solo = false, seed = 1 } = {}) {
   const rng = seededRandom(seed);
   const speeds = (track.speeds ??= speedProfile(track));
   const here = {};
   const sim = {
     track,
-    gearbox,
     time: 0,
     racers: [],
+    traffic: [],
     player: null,
     events: [],
     step,
@@ -56,6 +56,15 @@ export function createSim(track, { playerDef, level = 'normal', gearbox = 'auto'
     };
   });
   sim.player = sim.racers.find(r => r.player);
+  if (hasTraffic && !solo) {
+    const count = Math.floor((track.length - CFG.trafficStart * 2) / CFG.trafficGap);
+    sim.traffic = Array.from({ length: count }, (_, i) => {
+      const kind = TRAFFIC[Math.floor(rng() * TRAFFIC.length)];
+      const lane = (rng() < 0.6 ? -1 : 1) * track.halfWidth * 0.5; // más por la izquierda, como en Japón y en Londres
+      const z = CFG.trafficStart + (i + rng() * 0.6) * CFG.trafficGap;
+      return { ...kind, id: `calle${i}`, lane, x: lane, z, y: track.groundAt(z, lane), yaw: 0, cruise: kind.speed };
+    });
+  }
 
   function perfectStart(r) {
     r.nitro = Math.min(1, r.nitro + CFG.startNitro);
@@ -71,48 +80,47 @@ export function createSim(track, { playerDef, level = 'normal', gearbox = 'auto'
     const lead = clamp((progress(r) - progress(player)) / CFG.rubberGap, -1, 1);
     return 1 - lead * (lead > 0 ? CFG.rubberAhead : CFG.rubberBehind);
   }
-  function shift(r, direction) {
-    const gear = rules.shiftGear(r.gear, direction, CFG);
-    if (gear === r.gear) return;
-    r.gear = gear;
-    if (direction > 0) r.shiftCutUntil = sim.time + CFG.shiftCut;
-    emit('shift', r, { up: direction > 0 });
-  }
-  /** Empuje y tope de la marcha engranada. */
-  function engagedGear(r, input, topSpeed) {
+  /** Empuje de la marcha engranada, después de cambiar si toca. */
+  function engineThrust(r, topSpeed) {
     const fraction = r.speed / topSpeed;
-    let limit = Infinity;
-    if (r.auto || sim.gearbox === 'auto') {
-      const gear = rules.autoGear(r.gear, fraction, CFG);
-      if (gear !== r.gear) shift(r, gear - r.gear);
-    } else {
-      if (input.shift) shift(r, input.shift);
-      if (r.gear < CFG.gearTop.length) limit = topSpeed * rules.gearLimit(r.gear, CFG);
-    }
-    const isCut = sim.time < r.shiftCutUntil;
-    return { thrust: isCut ? 0 : rules.gearThrust(r.gear, Math.min(fraction, 1), CFG), limit };
+    const before = r.gear;
+    r.gear = rules.autoGear(before, fraction, CFG);
+    if (r.gear !== before) emit('shift', r, { up: r.gear > before });
+    if (r.gear > before) r.shiftCutUntil = sim.time + CFG.shiftCut;
+    return sim.time < r.shiftCutUntil ? 0 : rules.gearThrust(r.gear, Math.min(fraction, 1), CFG);
+  }
+
+  /** Prende o corta el nitro y gasta lo que toca. */
+  function updateNitro(r, input, dt) {
+    const wasBurning = r.isBurning;
+    if (!input.nitro) r.isNitroReady = r.nitro >= CFG.nitroMinimum;
+    r.isBurning = input.nitro && r.isNitroReady && !r.finished && r.speed > 5 && r.scrape === 0 && !input.brake;
+    if (!r.isBurning) return;
+    r.nitro = Math.max(0, r.nitro - dt / CFG.nitroSeconds);
+    if (r.nitro === 0) r.isNitroReady = false;
+    if (!wasBurning) emit('nitro', r);
   }
 
   function updateSpeed(r, input, dt) {
-    const wasBurning = r.isBurning;
-    r.isBurning = input.nitro && r.nitro > 0 && !r.finished && r.speed > 5;
-    if (r.isBurning) r.nitro = Math.max(0, r.nitro - dt / CFG.nitroSeconds);
-    if (r.isBurning && !wasBurning) emit('nitro', r);
-    const isBoosting = r.isBurning || sim.time < r.boostUntil;
-
+    updateNitro(r, input, dt);
+    const isBoosting = r.isBurning || (sim.time < r.boostUntil && input.gas);
     const topSpeed = CFG.maxSpeed * r.stats.speed * r.pace * rubberBand(r);
-    const { thrust, limit } = engagedGear(r, input, topSpeed);
-    const maxSpeed = isBoosting ? topSpeed * CFG.nitroFactor : Math.min(topSpeed, limit);
+    const thrust = engineThrust(r, topSpeed);
+    const maxSpeed = topSpeed * (isBoosting ? CFG.nitroFactor : 1);
     r.isBraking = input.brake || (r.finished && r.speed > 30);
+    r.throttle = (input.gas || input.nitro) && !r.isBraking && !input.handbrake ? 1 : 0;
     if (r.isBraking) r.speed -= CFG.brake * dt;
     else if (input.handbrake) r.speed -= CFG.handbrakeDrag * dt;
+    else if (!r.throttle) r.speed -= CFG.engineBrake * (1 + (r.speed / topSpeed) * (r.speed / topSpeed)) * dt;
     else if (r.speed < maxSpeed) {
       const push = isBoosting ? CFG.nitroAccel : CFG.accel * r.stats.accel * thrust;
       r.speed = Math.min(maxSpeed, r.speed + push * dt);
     }
     if (r.speed > maxSpeed) r.speed = Math.max(maxSpeed, r.speed - 9 * dt);
+    if (r.scrape > 0) r.speed = Math.max(Math.min(r.speed, topSpeed * CFG.wallSpeed), r.speed - CFG.wallDrag * dt);
     if (r.air === 0) r.speed -= here.slope * CFG.slopePull * dt;
     if (r.drifting) r.speed -= (CFG.driftDrag * dt * Math.abs(r.slip)) / CFG.driftAngle;
+    else r.speed -= CFG.cornerDrag * r.steer * r.steer * Math.min(1, r.speed / 30) * dt;
     r.speed = Math.max(r.speed, 0);
     return topSpeed;
   }
@@ -155,20 +163,23 @@ export function createSim(track, { playerDef, level = 'normal', gearbox = 'auto'
     updateDrift(r, input, dt);
     let turn = rules.turnRate(r.speed, CFG) * r.stats.steer;
     if (r.air > 0) turn *= 0.3;
+    // el neumático reparte su agarre entre frenar y girar
+    if (r.isBraking) turn *= CFG.brakeGrip;
+    else if (!r.throttle) turn *= CFG.liftGrip;
     const amount = r.drifting ? CFG.driftSteer * r.steer + (CFG.driftTurn * r.slip) / CFG.driftAngle : r.steer;
     let rate = turn * amount;
     if (!r.drifting && Math.abs(input.steer) < 0.08) rate -= r.yaw * CFG.selfAlign;
     const forward = (r.speed * cos(r.yaw)) / Math.max(0.35, 1 - r.x * here.curve);
     r.yaw = clamp(r.yaw + (rate - here.curve * forward) * dt, -MAX_YAW, MAX_YAW);
     r.x += r.speed * sin(r.yaw) * dt;
-    collideWall(r, dt);
+    collideWall(r);
     return forward;
   }
 
-  function collideWall(r, dt) {
+  function collideWall(r) {
     const limit = track.wallX - CFG.carWidth / 2 - Math.abs(sin(r.yaw + r.slip)) * 0.8;
     const wasScraping = r.scrape > 0;
-    r.scrape = Math.max(0, r.scrape - dt * 6);
+    r.scrape = Math.max(0, r.scrape - CFG.step * 6);
     if (Math.abs(r.x) <= limit) return;
     const side = Math.sign(r.x);
     r.x = side * limit;
@@ -176,11 +187,10 @@ export function createSim(track, { playerDef, level = 'normal', gearbox = 'auto'
     if (into <= 0) return;
     const force = into * r.speed;
     r.scrape = 1;
-    r.yaw = -side * Math.min(0.06, into * 0.3);
+    r.yaw = -side * Math.min(0.05, into * 0.25);
     r.slip *= 0.6;
-    r.speed -= CFG.wallScrape * dt;
     if (force > 3) {
-      r.speed *= 1 - clamp(force / 70, 0.02, 0.45);
+      r.speed *= 1 - clamp(force / 42, 0.04, 0.6);
       emit('wall', r, { force, side });
       if (r.drifting) {
         r.driftScore = 0; // chocar tira los puntos
@@ -212,7 +222,7 @@ export function createSim(track, { playerDef, level = 'normal', gearbox = 'auto'
 
   function updateDraft(r, topSpeed, dt) {
     r.draftTarget = r.finished ? null : rules.draftTarget(r, sim.racers, track.length, topSpeed, CFG);
-    r.nitro = Math.min(1, r.nitro + (CFG.nitroPerSecond + (r.draftTarget ? CFG.nitroFromDraft : 0)) * dt);
+    if (r.draftTarget) r.nitro = Math.min(1, r.nitro + CFG.nitroFromDraft * dt);
     if (rules.updateDraft(r, Boolean(r.draftTarget), dt, sim.time, CFG)) emit('draft', r);
   }
 
@@ -240,42 +250,60 @@ export function createSim(track, { playerDef, level = 'normal', gearbox = 'auto'
     updateDraft(r, topSpeed, dt);
   }
 
-  /** Separa a los coches que se solapan; el que llega por detrás empuja al de delante. */
-  function collideCars() {
-    const { racers } = sim;
-    for (let i = 0; i < racers.length; i++) {
-      for (let j = i + 1; j < racers.length; j++) {
-        const a = racers[i];
-        const b = racers[j];
-        const dz = track.gap(b.z, a.z);
-        const dx = b.x - a.x;
-        const overlapZ = CFG.carLength - Math.abs(dz);
-        const overlapX = CFG.carWidth - Math.abs(dx);
-        if (overlapZ <= 0 || overlapX <= 0) continue;
-        const impact = Math.abs(a.speed - b.speed) + Math.abs(sin(a.yaw) * a.speed - sin(b.yaw) * b.speed);
-        if (overlapX < overlapZ * 0.6) {
-          const side = dx >= 0 ? 1 : -1;
-          a.x -= side * overlapX * 0.5;
-          b.x += side * overlapX * 0.5;
-          // el toque lateral desvía a los dos
-          const [ya, yb] = [a.yaw, b.yaw];
-          a.yaw = lerp(ya, yb, 0.4) - side * 0.012;
-          b.yaw = lerp(yb, ya, 0.4) + side * 0.012;
-        } else {
-          const [back, front] = dz > 0 ? [a, b] : [b, a];
-          back.z = track.wrap(back.z);
-          if (back.speed > front.speed) {
-            const shared = (back.speed - front.speed) * 0.6;
-            back.speed -= shared;
-            front.speed += shared * 0.75;
-          } else back.speed -= 0.15;
-        }
-        if (impact > 2 && sim.time > (a.bumpAt ?? 0)) {
-          a.bumpAt = sim.time + 0.25;
-          emit('bump', a, { other: b, force: impact });
-        }
+  /** El tráfico sigue su carril y frena si tiene algo delante. */
+  function updateTraffic(dt) {
+    const others = [...sim.racers, ...sim.traffic];
+    for (const v of sim.traffic) {
+      let wanted = v.cruise;
+      for (const o of others) {
+        const gap = track.gap(o.z, v.z);
+        if (o !== v && gap > 0 && gap < 16 && Math.abs(o.x - v.x) < 2.2) wanted = Math.min(wanted, o.speed * 0.9);
       }
+      v.speed += clamp(wanted - v.speed, -12 * dt, 3 * dt);
+      v.x += (v.lane - v.x) * Math.min(1, dt * 0.8);
+      v.z = track.wrap(v.z + (v.speed * dt) / Math.max(0.35, 1 - v.x * track.nearest(v.z).curve));
+      v.y = track.groundAt(v.z, v.x);
     }
+  }
+
+  /** Separa a dos vehículos que se solapan; el que llega por detrás empuja al de delante y el que menos pesa cede más. */
+  function collide(a, b) {
+    const dz = track.gap(b.z, a.z);
+    const dx = b.x - a.x;
+    const overlapZ = ((a.length ?? CFG.carLength) + (b.length ?? CFG.carLength)) / 2 - Math.abs(dz);
+    const overlapX = ((a.width ?? CFG.carWidth) + (b.width ?? CFG.carWidth)) / 2 - Math.abs(dx);
+    if (overlapZ <= 0 || overlapX <= 0) return;
+    const [weightA, weightB] = [a.weight ?? 1, b.weight ?? 1];
+    const giveA = weightB / (weightA + weightB); // lo que cede cada uno
+    const giveB = 1 - giveA;
+    const impact = Math.abs(a.speed - b.speed) + Math.abs(sin(a.yaw) * a.speed - sin(b.yaw) * b.speed);
+    if (overlapX < overlapZ * 0.6) {
+      const side = dx >= 0 ? 1 : -1;
+      a.x -= side * overlapX * giveA;
+      b.x += side * overlapX * giveB;
+      // el toque lateral desvía a los dos
+      const [ya, yb] = [a.yaw, b.yaw];
+      a.yaw = lerp(ya, yb, 0.4) - side * 0.012;
+      b.yaw = b.lane === undefined ? lerp(yb, ya, 0.4) + side * 0.012 : 0;
+    } else {
+      const [back, front, giveBack] = dz > 0 ? [a, b, giveA] : [b, a, giveB];
+      if (back.speed > front.speed) {
+        const difference = back.speed - front.speed;
+        back.speed -= difference * 1.2 * giveBack;
+        front.speed += difference * 0.9 * (1 - giveBack);
+      } else back.speed = Math.max(0, back.speed - 0.15);
+    }
+    if (impact > 2 && sim.time > (a.bumpAt ?? 0)) {
+      a.bumpAt = sim.time + 0.25;
+      emit('bump', a, { other: b, force: impact });
+    }
+  }
+  function collideAll() {
+    const { racers, traffic } = sim;
+    racers.forEach((a, i) => {
+      for (let j = i + 1; j < racers.length; j++) collide(a, racers[j]);
+      for (const v of traffic) collide(a, v);
+    });
   }
 
   /** Avanza la carrera un paso fijo con los mandos del jugador. */
@@ -283,7 +311,8 @@ export function createSim(track, { playerDef, level = 'normal', gearbox = 'auto'
     const dt = CFG.step;
     sim.time += dt;
     for (const r of sim.racers) updateRacer(r, playerInput, dt);
-    collideCars();
+    updateTraffic(dt);
+    collideAll();
   }
 
   return sim;

@@ -236,12 +236,11 @@ b { font-weight: 600; }
 .game__chip[aria-pressed="true"] { color: var(--ink); background: var(--lime); border-color: var(--lime); }
 .game__pad { position: absolute; right: 14px; bottom: 14px; display: grid; grid-template-columns: auto auto; gap: 10px; z-index: 3; }
 .game__btn { width: 78px; height: 78px; border-radius: 50%; border: 2px solid rgba(255,255,255,.45); font: italic 900 1.0625rem var(--race); letter-spacing: .03em; color: var(--text); background: var(--plate); cursor: pointer; touch-action: none; }
-.game__btn--nitro { grid-column: 2; grid-row: 1; border-color: #3f9bff; background: rgba(20,60,130,.7); }
-.game__btn[data-hold="handbrake"] { grid-column: 2; grid-row: 2; border-color: var(--lime); }
-.game__btn--brake { width: 62px; height: 62px; align-self: end; grid-row: 2; }
+.game__btn--nitro { grid-area: 1 / 2; border-color: #3f9bff; background: rgba(20,60,130,.7); }
+.game__btn--drift { grid-area: 1 / 1; border-color: var(--lime); }
+.game__btn--brake { grid-area: 2 / 1; align-self: end; }
+.game__btn--gas { grid-area: 2 / 2; height: 104px; border-radius: 39px; border-color: #fff; background: rgba(60,66,78,.8); font-size: 1.375rem; }
 .game__btn:active { background: rgba(255,255,255,.28); }
-.game__shift { position: absolute; left: 14px; bottom: 90px; display: flex; flex-direction: column; gap: 8px; z-index: 3; }
-.game__btn--gear { width: 54px; height: 54px; font-size: 1.5rem; }
 .game__hint { position: absolute; left: 50%; top: 44%; transform: translateX(-50%); margin: 0; font: italic 700 1.125rem var(--race); color: var(--text); background: var(--plate); padding: 8px 16px; pointer-events: none; z-index: 6; white-space: nowrap; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 

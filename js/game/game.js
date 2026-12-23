@@ -35,17 +35,18 @@ const WHITE = '#f4f7ff';
 
 const KEYS = {
   arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowdown: 'brake', s: 'brake',
-  arrowup: 'nitro', w: 'nitro', shift: 'nitro', ' ': 'handbrake', v: 'lookBack',
+  arrowup: 'gas', w: 'gas', shift: 'nitro', x: 'nitro', ' ': 'handbrake', v: 'lookBack',
 };
 const TIPS = [
-  'Pisa nitro justo antes del verde para una salida perfecta.',
-  'Derrapa en las curvas: cruza el coche y llena el nitro.',
+  'Pisa el acelerador justo antes del verde para una salida perfecta.',
+  'El nitro no se rellena solo: se gana derrapando y a rebufo.',
   'Pégate a un rival para coger rebufo y sal disparado.',
-  'Rozar la valla no te para, pero te frena.',
-  'En curva cerrada, frena antes y suelta el freno al girar.',
+  'Rozar el muro te deja a un tercio de la velocidad y corta el nitro.',
+  'En curva cerrada, frena antes y suelta el freno al girar: frenando, el coche gira menos.',
+  'Suelta el acelerador un momento y el morro entrará mejor en la curva.',
 ];
 const FONTS = 'https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;1,700;1,900&display=swap';
-const NO_CONTROLS = { left: false, right: false, brake: false, handbrake: false, nitro: false, lookBack: false, shift: 0, touchSteer: 0, touchId: null, touchStartX: 0 };
+const NO_CONTROLS = { left: false, right: false, gas: false, brake: false, handbrake: false, nitro: false, lookBack: false, touchSteer: 0, touchId: null, touchStartX: 0 };
 
 async function loadFonts() {
   const sheet = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: FONTS });
@@ -105,9 +106,10 @@ export async function createGame(root, onProgress) {
   let debt = 0; // tiempo aún sin simular
   let countdown = 0;
   let lastCount = 0;
-  let nitroPressedAt = Infinity; // cuenta atrás que quedaba al pisar nitro antes de salir
+  let gasPressedAt = Infinity; // cuenta atrás que quedaba al pisar el acelerador antes de salir
   let finishDelay = 0;
   let banner = { text: '', color: WHITE, at: 0, until: 0 };
+  let revving = 0.16; // vueltas del motor parado en la salida
   let flash = 0; // fundido desde negro al cambiar de escena
   let paused = false;
   let visible = true; // el juego está en pantalla (no se ha hecho scroll fuera)
@@ -128,8 +130,8 @@ export async function createGame(root, onProgress) {
     const playerDef = { car: setup.car };
     // la contrarreloj usa siempre la misma semilla: así una repetición sale idéntica
     sim = createSim(track, isTimeTrial() && !demo
-      ? { playerDef, gearbox: setup.gearbox, solo: true }
-      : { playerDef, level: demo ? 'normal' : setup.level, gearbox: setup.gearbox, seed: 1 + Math.floor(Math.random() * 1e6) });
+      ? { playerDef, solo: true }
+      : { playerDef, level: demo ? 'normal' : setup.level, hasTraffic: setup.traffic === 'si', seed: 1 + Math.floor(Math.random() * 1e6) });
     if (demo || autopilot) sim.player.auto = true;
     ghost = reference = null;
     debt = 0;
@@ -152,6 +154,14 @@ export async function createGame(root, onProgress) {
   /* ---------- De la simulación a lo que se pinta ---------- */
   const REMEMBERED = ['z', 'x', 'y', 'yaw', 'slip', 'steer', 'speed'];
   const remember = r => (r.before = Object.fromEntries(REMEMBERED.map(key => [key, r[key]])));
+  /** Vehículo del tráfico entre el paso anterior y el actual. */
+  function describeTraffic(v, t) {
+    const before = v.before ?? v;
+    const z = before.z + track.gap(v.z, before.z) * t;
+    const x = lerp(before.x, v.x, t);
+    const s = track.sampleAt(z, scratch);
+    return { id: v.id, piece: v.piece, length: v.length, position: [s.x + s.rx * x, lerp(before.y, v.y, t), s.z + s.rz * x], heading: s.heading, brake: v.speed < v.cruise - 1 ? 1 : 0 };
+  }
   const scratch = {};
 
   /** Estado del coche entre el paso anterior y el actual (`t` de 0 a 1), con sus puntos útiles en el mundo. */
@@ -290,9 +300,8 @@ export async function createGame(root, onProgress) {
   /* ---------- Paso de simulación según la pantalla ---------- */
   function readInput() {
     const steer = quantizeSteer(Number(input.right) - Number(input.left) + input.touchSteer);
-    const { brake, handbrake, nitro, shift } = input;
-    input.shift = 0;
-    return { steer, brake, handbrake, nitro, shift };
+    const { gas, brake, handbrake, nitro } = input;
+    return { steer, gas, brake, handbrake, nitro };
   }
 
   function stepCountdown(dt) {
@@ -305,7 +314,7 @@ export async function createGame(root, onProgress) {
     if (countdown > 0) return;
     mode = 'race';
     announce('¡YA!', GREEN, 0.8);
-    isPerfect = nitroPressedAt < CFG.startWindow;
+    isPerfect = gasPressedAt < CFG.startWindow;
     for (const r of sim.racers) if (r.player ? isPerfect : Math.random() < 0.4) sim.perfectStart(r);
   }
 
@@ -321,7 +330,7 @@ export async function createGame(root, onProgress) {
   }
 
   function stepRace() {
-    for (const r of sim.racers) remember(r);
+    for (const r of [...sim.racers, ...sim.traffic]) remember(r);
     const controls = mode === 'race' ? readInput() : undefined;
     if (mode === 'race' && !autopilot) recorder.add(controls);
     sim.step(controls);
@@ -334,22 +343,38 @@ export async function createGame(root, onProgress) {
   }
 
   /* ---------- Bucle ---------- */
+  const revsOf = r => clamp(rules.rpm(r.gear, r.speed / (CFG.maxSpeed * r.stats.speed), CFG), 0, 1.05);
+  /** El rival que más se oye: a cuántos metros va, a qué lado y si se acerca. */
+  function nearestRival() {
+    const { player, racers } = sim;
+    let nearest = null;
+    for (const r of racers) {
+      if (r === player) continue;
+      const along = track.gap(r.z, player.z);
+      const distance = Math.hypot(along, r.x - player.x);
+      if (distance < (nearest?.distance ?? 60)) nearest = { id: r.id, car: r.car, distance, side: clamp((r.x - player.x) / 5, -1, 1), rpm: revsOf(r), throttle: r.throttle, closing: (player.speed - r.speed) * Math.sign(along) };
+    }
+    return nearest;
+  }
   function updateAudio() {
     const { player } = sim;
     const isCounting = mode === 'count';
-    const revving = 0.35 + 0.35 * Math.abs(Math.sin(countdown * 4.2)); // acelerones en la salida
+    // en la salida, el motor responde al acelerador en punto muerto
+    revving = isCounting ? revving + ((input.gas ? 0.72 + 0.08 * Math.sin(clock * 21) : 0.16) - revving) * 0.14 : 0.16;
+    const isTurningHard = !player.drifting && Math.abs(player.steer) > 0.8 && player.speed > 24;
     audio.update({
       active: isRacing(),
-      rpm: isCounting ? revving : clamp(rules.rpm(player.gear, player.speed / (CFG.maxSpeed * player.stats.speed), CFG), 0, 1.05),
-      gear: player.gear,
-      throttle: isCounting ? 0.6 : player.isBraking ? 0.1 : 1,
+      car: player.car,
+      rpm: isCounting ? revving : revsOf(player),
+      throttle: isCounting ? Number(input.gas) : player.throttle,
       isCut: sim.time < player.shiftCutUntil,
-      skid: player.air > 0 ? 0 : clamp((Math.abs(player.slip) - 0.1) * 1.8, 0, 1),
+      skid: player.air > 0 ? 0 : Math.max(clamp((Math.abs(player.slip) - 0.1) * 2, 0, 1), player.isBraking && player.speed > 20 ? 0.45 : 0, isTurningHard ? 0.3 : 0),
       scrape: player.scrape,
       speed: player.speed / CFG.maxSpeed,
       nitro: player.isBurning ? 1 : 0,
       rain: track.map.rain,
       isInside: track.zoneAt(player.z) === 'tunnel',
+      rival: isRacing() ? nearestRival() : null,
     });
   }
 
@@ -410,11 +435,13 @@ export async function createGame(root, onProgress) {
     if (ghost && !ghost.isOver && (mode === 'race' || mode === 'count')) cars.push(describe(ghost.sim.player, ghost.look, t, dt, true));
     // ni el propio coche desde el parachoques ni el rival que se mete dentro de la cámara
     const isInTheWay = c => (c === target ? view.isHidden : Math.hypot(...c.position.map((v, i) => v - view.eye[i])) < 3.3);
-    effects.step({ cars, map: track.map, eye: view.eye, velocity: target.velocity, time: clock, dt });
+    const traffic = isRacing() || mode === 'title' || mode === 'result' ? sim.traffic.map(v => describeTraffic(v, t)) : [];
+    effects.step({ cars, traffic, map: track.map, eye: view.eye, velocity: target.velocity, time: clock, dt });
     const isBurning = focus.isBurning && !reducedMotion;
     engine.render({
       view,
       cars: cars.filter(c => !isInTheWay(c)),
+      traffic,
       sprites: effects.sprites,
       marks: effects.marks,
       time: clock,
@@ -437,7 +464,6 @@ export async function createGame(root, onProgress) {
     for (const [key, el] of Object.entries(screens)) el.hidden = key !== name;
     $('.game__pad').hidden = !racing || !isTouch;
     $('.game__bar').hidden = !racing;
-    $('.game__shift').hidden = !racing || !isTouch || setup.gearbox !== 'manual';
     root.classList.toggle('is-racing', racing);
     if (!racing) hud.clear();
     hint.hidden = !(racing && isTouch && sim.time < 4);
@@ -485,7 +511,7 @@ export async function createGame(root, onProgress) {
       mode = 'count';
       countdown = CFG.countdown;
       lastCount = 0;
-      nitroPressedAt = Infinity;
+      gasPressedAt = Infinity;
       paused = false;
       releaseControls();
       audio.pause(document.hidden);
@@ -543,7 +569,7 @@ export async function createGame(root, onProgress) {
     line.textContent = previous ? `Tu mejor marca: ${formatTime(previous.time)}` : '';
     if (!isValid) return;
     if (!previous) line.textContent = 'Tu primera marca aquí';
-    const run = { time: Number(player.finishTime.toFixed(3)), car: setup.car, gearbox: setup.gearbox, isPerfect, replay: recorder.encode() };
+    const run = { time: Number(player.finishTime.toFixed(3)), car: setup.car, isPerfect, replay: recorder.encode() };
     if (previous && run.time < previous.time) line.textContent = `¡Mejoras tu marca en ${(previous.time - run.time).toFixed(2)} s!`;
     saveBestRun(map.id, run);
     const url = submitUrl(map.id, run);
@@ -574,13 +600,15 @@ export async function createGame(root, onProgress) {
   const ACTIONS = {
     title: showTitle,
     garage: showGarage,
-    race: () => startRace(),
+    race() {
+      // en el móvil, los botones no caben con el menú de la página encima
+      if (isTouch && !root.classList.contains('is-full')) toggleFullscreen();
+      startRace();
+    },
     pause: () => setPaused(true),
     resume: () => setPaused(false),
     view: () => camera.next(),
     full: toggleFullscreen,
-    up: () => (input.shift = 1),
-    down: () => (input.shift = -1),
     sound() {
       audio.toggleSfx();
       updateSoundButtons();
@@ -596,7 +624,7 @@ export async function createGame(root, onProgress) {
     Object.assign(input, NO_CONTROLS);
   }
   function press(control) {
-    if (control === 'nitro' && mode === 'count' && !input.nitro) nitroPressedAt = countdown;
+    if (control === 'gas' && mode === 'count' && !input.gas) gasPressedAt = countdown;
     input[control] = true;
   }
 
@@ -611,13 +639,10 @@ export async function createGame(root, onProgress) {
     if (!acceptsInput()) return;
     // con el foco en un botón, Espacio lo pulsa: no debe derrapar a la vez
     if (key === ' ' && e.target.closest?.('button')) return;
-    const isManual = setup.gearbox === 'manual';
     if (KEYS[key]) press(KEYS[key]);
     else if (key === 'p' || key === 'escape') setPaused(true);
     else if (key === 'c') ACTIONS.view();
     else if (key === 'f') toggleFullscreen();
-    else if (key === 'e' && isManual && !e.repeat) ACTIONS.up();
-    else if (key === 'q' && isManual && !e.repeat) ACTIONS.down();
     else return;
     e.preventDefault(); // que las teclas del juego no muevan la página
   }

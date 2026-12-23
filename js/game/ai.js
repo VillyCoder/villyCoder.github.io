@@ -5,7 +5,7 @@ import { turnRate } from './rules.js';
 import { atan2, length2 } from './dmath.js';
 import { clamp } from './util.js';
 
-const BRAKING = 25; // m/s² con los que cuenta al calcular dónde frenar
+const BRAKING = 27; // m/s² con los que cuenta al calcular dónde frenar
 const DRIFT_GAIN = 1.3; // cuánto más cierra una curva derrapando que con agarre
 const DECISION_SECONDS = 0.15;
 const LANES = 9;
@@ -36,7 +36,7 @@ export function speedProfile(track) {
 
 /** Elige carril: cerca de la trazada, sin chocar, buscando el rebufo y el hueco para adelantar. */
 function chooseLane(r, sim, ideal) {
-  const { track, racers } = sim;
+  const { track, racers, traffic } = sim;
   const edge = track.halfWidth - 1.4;
   let best = ideal;
   let bestCost = Infinity;
@@ -53,6 +53,12 @@ function chooseLane(r, sim, ideal) {
       else if (gap > 8 && gap < CFG.draftMax && closing < 0.6) cost -= near(2) * 1.4; // rebufo
       // los menos finos cierran la puerta al que viene por detrás
       else if (gap < -5 && gap > -16 && closing < 0) cost -= near(2) * (1 - (r.precision ?? 1)) * 2.5;
+    }
+    // un taxi se esquiva desde lejos y con más hueco
+    for (const v of traffic) {
+      const gap = track.gap(v.z, r.z);
+      const reach = (v.length + CFG.carLength) / 2;
+      if (gap > -reach - 0.5 && gap < reach + 6 + (r.speed - v.speed) * 2.6) cost += Math.max(0, 1 - Math.abs(lane - v.x) / 3.2) * 70;
     }
     if (cost < bestCost) {
       bestCost = cost;
@@ -97,10 +103,12 @@ export function makeDriver(sim, speeds, rng) {
       steer = clamp((angle - r.slip) * 2.6 - r.slipSpeed * 0.3 + angle * 0.8, -1, 1);
     } else if (isTight && Math.abs(need) > 0.95 && r.speed > CFG.driftMinSpeed + 5) handbrake = true;
 
-    const limit = speeds[Math.floor(track.wrap(r.z) / track.step) % speeds.length] * (0.92 + 0.08 * precision);
+    const limit = speeds[Math.floor(track.wrap(r.z) / track.step) % speeds.length] * (0.92 + 0.08 * precision) * Math.min(1, r.pace + 0.05);
     const isStraight = Math.abs(middle) < 0.006 && Math.abs(track.nearest(r.z + r.speed).curve) < 0.008;
-    if (isStraight && r.nitro > 0.35 + (r.gridIndex % 3) * 0.12) brain.isBurning = true;
-    if (!isStraight || r.nitro < 0.03) brain.isBurning = false;
-    return { steer, handbrake, brake: r.speed > limit + 1, nitro: brain.isBurning, shift: 0 };
+    // con alguien a tiro ataca en cuanto prende; solo, guarda el nitro para las rectas largas
+    const isAttacking = sim.racers.some(o => o !== r && track.gap(o.z, r.z) > 3 && track.gap(o.z, r.z) < 45);
+    if (isStraight && r.isNitroReady && r.nitro > (isAttacking ? CFG.nitroMinimum : 0.45)) brain.isBurning = true;
+    if (Math.abs(middle) > 0.012 || r.speed > limit || !r.isNitroReady) brain.isBurning = false;
+    return { steer, handbrake, gas: r.speed < limit, brake: r.speed > limit + 1.5, nitro: brain.isBurning };
   };
 }

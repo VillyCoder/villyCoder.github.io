@@ -2,6 +2,7 @@
 // tableros) se hace aquí en una malla; edificios y objetos son copias de las piezas modeladas en Blender.
 import { place } from './mesh.js';
 import { COLD, M, SODIUM, WARM, WHITE, at, linear, makeStage, shifted } from './stage.js';
+import { SIZE } from './tracks.js';
 import { clamp, lerp, seededRandom, smoothstep } from './util.js';
 
 const BAY = 3.6; // m: ancho de un módulo de fachada
@@ -277,7 +278,7 @@ export function buildCity(track, kit) {
     along(31, zones, (z, i) => put('poste_cables', facing(z, i % 2 ? 1 : -1, edge + 1.1, 0.14), { power: 0 }), 9);
     along(172, ['street'], z => both(side => put('semaforo', facing(z, side, edge + 0.8, 0.14), { power: 6 })), 157);
     overStreet();
-    background(90, ['tokio', 'moderno', 'moderno'], { near: 36, y: lowest - 0.2, tall: 1.3 });
+    background(170, ['tokio', 'moderno', 'moderno'], { near: 36, y: lowest - 0.2, tall: 1.3 });
   }
   /** Cables, farolillos y arcos que cruzan la calle. */
   function overStreet() {
@@ -314,7 +315,7 @@ export function buildCity(track, kit) {
   }
 
   /* ---------- Londres ---------- */
-  const RIVER = [26, 236]; // z de las dos orillas
+  const RIVER = [26, 262 * SIZE - 26]; // z de las dos orillas, a 26 m de cada paseo
   const RIVER_LEVEL = -4.2;
   function buildLondon() {
     row(['embankment', 'whitehall'], -1, () => 'londres');
@@ -350,15 +351,17 @@ export function buildCity(track, kit) {
     const west = bridges.at(-1);
     for (const offset of [-36, 36]) put('torre_puente', place(west.x, west.y - 0.2, west.z + offset, { heading: west.heading }), { power: 40 });
     for (const offset of [-36, 36]) for (const side of [-1, 1]) for (const y of [4, 16]) light([west.x + side * 13, west.y + y, west.z + offset + 6], [1, 0.72, 0.4], 160, { range: 24 });
-    put('torre_reloj', place(-318, 0.1, 2, { heading: 0 }), { power: 40 });
-    for (const [x, z] of [[-306, 12], [-306, -8], [-318, 14]]) light([x, 6, z], [1, 0.7, 0.36], 420, { range: 42 });
-    put('noria', place(-60, 0, 222, { heading: Math.PI / 2 }), { power: 14 });
+    const tower = -292 * SIZE - 26; // al otro lado de la avenida
+    put('torre_reloj', place(tower, 0.1, 2, { heading: 0 }), { power: 40 });
+    for (const [x, z] of [[tower + 12, 12], [tower + 12, -8], [tower, 14]]) light([x, 6, z], [1, 0.7, 0.36], 420, { range: 42 });
+    const wheel = -60 * SIZE;
+    put('noria', place(wheel, 0, far - 14, { heading: Math.PI / 2 }), { power: 14 });
     for (let k = 0; k < 24; k++) {
       const a = (k / 24) * Math.PI * 2;
-      halos.push({ p: [-60 + Math.cos(a) * 42, 46 + Math.sin(a) * 42, 220], color: [0.9, 0.12, 0.3], size: 1.5 });
+      halos.push({ p: [wheel + Math.cos(a) * 42, 46 + Math.sin(a) * 42, far - 16], color: [0.9, 0.12, 0.3], size: 1.5 });
     }
-    for (const x of [-90, -60, -30]) light([x, 8, 232], [1, 0.2, 0.45], 260, { range: 40 });
-    background(150, ['londres'], { near: 30, reach: 190, allowed: (x, z) => z < near - 16 || z > far + 44, tall: 1.1 });
+    for (const x of [-30, 0, 30]) light([wheel + x, 8, far - 4], [1, 0.2, 0.45], 260, { range: 40 });
+    background(260, ['londres'], { near: 30, reach: 190, allowed: (x, z) => z < near - 16 || z > far + 44, tall: 1.1 });
   }
 
   /* ---------- Autopista ---------- */
@@ -393,10 +396,10 @@ export function buildCity(track, kit) {
       if (i % 4 === 0) panel(facing(z, side, edge + 9, 5), 9, 3.4, `h${i}`, { color: linear(NEONS[i % 8]), power: 60 });
     }));
     bigGround('#8d8b86', M.asphalt, map.ground);
-    background(230, ['tokio', 'moderno', 'moderno'], { near: 27, reach: 170, y: map.ground, tall: 1.25, allowed: (x, z) => !isOverWater(x, z) });
+    background(420, ['tokio', 'moderno', 'moderno'], { near: 27, reach: 170, y: map.ground, tall: 1.25, allowed: (x, z) => !isOverWater(x, z) });
     // farolas de las calles de abajo
     const [left, front, right, back] = boundsOf(110);
-    for (let k = 0; k < 260; k++) {
+    for (let k = 0; k < 480; k++) {
       const [x, z] = [between(left, right), between(front, back)];
       if (distanceToTrack(x, z) > 24 && !isOverWater(x, z)) light([x, map.ground + 6, z], random() < 0.7 ? WARM : COLD, 170, { range: 26, halo: 0.8 });
     }
@@ -465,7 +468,7 @@ export function buildCity(track, kit) {
 
     const planted = new Map();
     const cellOf = (x, z) => `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
-    for (let k = 0; k < 9000 && planted.size < 2400; k++) {
+    for (let k = 0; k < 15000 && planted.size < 4000; k++) {
       const s = track.nearest(random() * length);
       const [x, , z] = across(s, pick([-1, 1]) * (halfWidth + 3.4 + random() ** 1.7 * 62));
       if (planted.has(cellOf(x, z)) || distanceToTrack(x, z) < halfWidth + 3.2) continue;
@@ -528,7 +531,7 @@ export function buildCity(track, kit) {
     }, 30);
     furniture(['docks', 'cranes', 'warehouse'], [{ name: 'cono', chance: 0.12, away: 1.2 }, { name: 'valla_obra', chance: 0.05, away: 1.3 }, { name: 'furgoneta', chance: 0.02, away: 2.6, turn: 1.57 }], 9);
     bigGround('#9c9a94', M.asphalt, map.ground - 0.06, (x, z) => distanceToTrack(x, z) > 90);
-    background(60, ['moderno'], { near: 130, reach: 260, tall: 1.2 });
+    background(110, ['moderno'], { near: 130, reach: 260, tall: 1.2 });
   }
   const nave = kit.data.nave_muro?.alto ?? 7.5;
 

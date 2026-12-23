@@ -93,9 +93,10 @@ export function makeHud(canvas) {
     ctx.stroke();
     // nitro
     arc(x, y, r * 1.02, at(0), at(1), r * 0.075, 'rgba(244,247,255,.14)');
-    const color = player.isBurning ? '#9fe9ff' : '#2f8dff';
+    const color = player.isBurning ? '#9fe9ff' : player.isNitroReady && player.nitro >= CFG.nitroMinimum ? '#2f8dff' : '#7d8794';
     ctx.shadowColor = color;
     ctx.shadowBlur = r * (player.isBurning ? 0.3 : 0.1);
+    // sin carga para prender, en gris
     if (player.nitro > 0.005) arc(x, y, r * 1.02, at(0), at(player.nitro), r * 0.075, color);
     ctx.restore();
     text(Math.round(player.speed * CFG.kmh), x + r * 0.34, y + r * 0.18, r * 0.52, WHITE, { align: 'right', glow: player.isBurning ? '#2f8dff' : null });
@@ -222,7 +223,7 @@ export function makeHud(canvas) {
         ctx.fill();
         ctx.shadowBlur = 0;
       }
-      text('Pulsa nitro justo antes del verde: salida perfecta', w / 2, h * 0.22 + 14 * u, 14 * u, DIM, { align: 'center', slant: 0 });
+      text('Pisa el acelerador justo antes del verde: salida perfecta', w / 2, h * 0.22 + 14 * u, 14 * u, DIM, { align: 'center', slant: 0 });
     }
     if (now < banner.until) {
       const age = now - banner.at;
@@ -233,7 +234,6 @@ export function makeHud(canvas) {
     }
     if (player.drifting && Math.abs(player.slip) > 0.2 && player.driftScore > 8) {
       const angle = Math.round((Math.abs(player.slip) * 180) / Math.PI);
-      panel(w / 2 - 84 * u, h * 0.17 - 42 * u, 178 * u, 72 * u);
       text(Math.round(player.driftScore * 10).toLocaleString('es-ES'), w / 2, h * 0.17, 46 * u, WHITE, { align: 'center', glow: AMBER });
       text(`DERRAPE ${angle}°`, w / 2, h * 0.17 + 22 * u, 15 * u, AMBER, { align: 'center' });
     }

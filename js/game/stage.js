@@ -6,7 +6,7 @@ import { clamp, toRgb } from './util.js';
 /** Materiales que entiende el sombreador del mundo (ver glsl/world.js y herramientas/ciudad.py). */
 export const M = {
   concrete: 0, brick: 1, stone: 2, plaster: 3, tile: 4, wood: 5, painted: 6, zinc: 7, sheet: 8, lamp: 10,
-  asphalt: 14, pavement: 15, earth: 16, water: 20, rubber: 21, cobble: 24, grass: 25, poster: 26,
+  asphalt: 14, pavement: 15, earth: 16, water: 20, rubber: 21, grass: 25, poster: 26,
 };
 export const INSTANCE_FLOATS = 12; // posición y rumbo, tinte y semilla, rótulo, ventanas encendidas y altura
 const CELL = 48; // m: casillas en que se agrupan las copias

@@ -15,7 +15,7 @@ import { paintLivery, paintPlate } from './livery.js';
 import { toRgb } from './util.js';
 
 const ASSETS = new URL('../../assets/juego/', import.meta.url);
-const DOWNLOAD_BYTES = 10_300_000; // para la barra de carga; aproximado
+const DOWNLOAD_BYTES = 9_750_000; // para la barra de carga; aproximado
 const [NEAR, FAR] = [0.25, 1100];
 const MAX_CARS = 7; // seis pilotos y el fantasma
 const BLOOM_LEVELS = 6;
@@ -27,7 +27,7 @@ const TREE = /^(cedro|arce|arbol)/;
 const SMALL_THINGS_FAR = 130; // m: más allá no se pintan papeleras, conos y demás
 const WHEEL_RADIUS = 0.335;
 // el orden es el de las capas que espera glsl/world.js
-const MATERIALS = ['hormigon', 'ladrillo', 'piedra', 'enlucido', 'azulejo', 'madera', 'metal_pintado', 'galvanizado', 'asfalto', 'acera', 'tierra', 'corteza', 'pizarra', 'adoquin', 'hierba'];
+const MATERIALS = ['hormigon', 'ladrillo', 'piedra', 'enlucido', 'azulejo', 'madera', 'metal_pintado', 'galvanizado', 'asfalto', 'acera', 'tierra', 'corteza', 'pizarra', 'hierba'];
 
 /** Lo que cambia entre un ordenador y un móvil. */
 export const TIERS = {
@@ -154,13 +154,15 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, Math.log2(size) + 1, gl.RGBA8, size, size, MATERIALS.length * 2);
-    const halves = await Promise.all(materialFiles.flatMap(file => [0, 1].map(half =>
-      createImageBitmap(file, half * 1024, 0, 1024, 1024, { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' }))));
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
-    halves.forEach((image, layer) => {
-      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, image);
-      image.close();
-    });
+    // de uno en uno: descomprimirlos todos a la vez agota la memoria de un móvil
+    for (const [i, file] of materialFiles.entries()) {
+      for (const half of [0, 1]) {
+        const image = await createImageBitmap(file, half * 1024, 0, 1024, 1024, { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' });
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
+        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i * 2 + half, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, image);
+        image.close();
+      }
+    }
     gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     if (anisotropy) gl.texParameterf(gl.TEXTURE_2D_ARRAY, anisotropy.TEXTURE_MAX_ANISOTROPY_EXT, 8);
@@ -328,7 +330,7 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
           groups.get(name).push(items);
           total += items.length;
         };
-        for (const cell of stage.cells) {
+        for (const cell of [...stage.cells, ...stage.moving]) {
           const [x, y, z] = cell.center;
           const distance = Math.hypot(x - eye[0], y - eye[1], z - eye[2]);
           if (distance - cell.radius > far || !frustum.every(([a, b, c, d]) => a * x + b * y + c * z + d > -cell.radius)) continue;
@@ -457,6 +459,7 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
     stage = {
       map,
       cells: city.cells,
+      moving: [], // el tráfico: una casilla por vehículo, distinta en cada fotograma
       ground: upload(city.ground),
       asphalt: upload(city.asphalt),
       signs: textureFrom(atlas),
@@ -490,6 +493,12 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
   function plateOf(look) {
     if (!plates.has(look.id)) plates.set(look.id, textureFrom(paintPlate(look)));
     return plates.get(look.id);
+  }
+  const STREET_LOOK = { led: '#000000' };
+  /** Un vehículo del tráfico como copia de su pieza, en su propia casilla. */
+  function packVehicle({ id, piece, position, heading }) {
+    const seed = (Number(id.slice(5)) * 0.37) % 1;
+    return { center: position, radius: cityPack.data[piece]?.radio ?? 7, groups: [{ name: piece, items: new Float32Array([...position, heading, 1, 1, 1, seed, 0, 0.4, 1, 0]) }] };
   }
   /** Las piezas de un coche y dónde va cada una. */
   function partsOf({ look, matrix, wheelAngle = 0, steer = 0 }, isFar) {
@@ -660,9 +669,10 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
 
   /**
    * Pinta la escena. `view` es { eye, target, fov, roll }; `cars` son { look, matrix, position, heading… };
+   * `traffic`, copias de piezas de la ciudad en movimiento: { piece, position, heading, brake };
    * `lens` lleva desenfoque, aberración y nitro; `tint` tiñe la imagen (fundidos, garaje).
    */
-  function render({ view, cars, sprites, marks, time, lens, tint = [1, 1, 1], mirrorAt }) {
+  function render({ view, cars, traffic = [], sprites, marks, time, lens, tint = [1, 1, 1], mirrorAt }) {
     const { width, height } = canvas;
     if (targets?.width !== width || targets?.height !== height) {
       targets?.free();
@@ -679,7 +689,10 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
 
     // el jugador va el primero (sus faros echan sombra) y luego los demás de cerca a lejos
     const distance = c => Math.hypot(c.position[0] - view.eye[0], c.position[2] - view.eye[2]);
-    const lit = cars.filter(c => !c.ghost).sort((a, b) => Number(Boolean(b.look.player)) - Number(Boolean(a.look.player)) || distance(a) - distance(b)).slice(0, tier.carLights);
+    // el tráfico también lleva faros, pilotos y sombra debajo
+    stage.moving = traffic.map(packVehicle);
+    const street = traffic.map(v => ({ ...v, look: STREET_LOOK, flame: 0 }));
+    const lit = [...cars.filter(c => !c.ghost), ...street].sort((a, b) => Number(Boolean(b.look.player)) - Number(Boolean(a.look.player)) || distance(a) - distance(b)).slice(0, tier.carLights);
     const pack = (size, get) => {
       const data = new Float32Array(MAX_CARS * size);
       lit.forEach((c, i) => data.set(get(c), i * size));

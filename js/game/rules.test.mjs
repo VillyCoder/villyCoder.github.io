@@ -13,8 +13,7 @@ import { seededRandom } from './util.js';
 import * as dmath from './dmath.js';
 import { judge } from '../../herramientas/apuntar-record.mjs';
 
-const GEARBOXES = ['auto', 'manual'];
-const IDLE = { steer: 0, brake: false, handbrake: false, nitro: false, shift: 0 };
+const GAS = { steer: 0, gas: true, brake: false, handbrake: false, nitro: false };
 const TRACKS = Object.fromEntries(MAP_IDS.map(id => [id, buildTrack(MAPS[id])]));
 // Pista de pruebas llana, con una recta de kilómetro y medio: las cifras no dependen de ningún circuito.
 const STRAIGHT = buildTrack({
@@ -24,40 +23,33 @@ const STRAIGHT = buildTrack({
 const near = (actual, expected, margin, label) => assert.ok(Math.abs(actual - expected) <= margin, `${label ?? ''} ${actual} ≠ ${expected} ± ${margin}`);
 
 /** Coche solo en la recta, ya pasada la meta. `extra` cambia su estado inicial. */
-function onStraight({ car = 'kitsune', gearbox = 'auto', ...extra } = {}) {
-  const sim = createSim(STRAIGHT, { playerDef: { car }, gearbox, solo: true });
+function onStraight({ car = 'kitsune', ...extra } = {}) {
+  const sim = createSim(STRAIGHT, { playerDef: { car }, solo: true });
   Object.assign(sim.player, { z: 20, lap: 0, nitro: 0 }, extra);
   return sim;
 }
-/** Avanza `seconds` con los mismos mandos y devuelve los sucesos. */
+/** Avanza `seconds` acelerando, con los mandos que se digan, y devuelve los sucesos. */
 function hold(sim, seconds, input = {}) {
-  for (let i = 0; i < Math.round(seconds / CFG.step); i++) sim.step({ ...IDLE, ...input });
+  for (let i = 0; i < Math.round(seconds / CFG.step); i++) sim.step({ ...GAS, ...input });
   return sim.events.splice(0);
 }
-/** Marcha que metería un jugador: la misma que el cambio automático. */
-const shiftLikeAuto = r => rules.autoGear(r.gear, r.speed / (CFG.maxSpeed * r.stats.speed), CFG) - r.gear;
-
 /** Contrarreloj completa con piloto automático y pulso tembloroso, grabada como lo hace el juego. */
-function recordRun(map, { car = 'kitsune', gearbox = 'auto', isPerfect = false, seed = 1 } = {}) {
+function recordRun(map, { car = 'kitsune', isPerfect = false, seed = 1 } = {}) {
   const track = TRACKS[map];
-  const sim = createSim(track, { playerDef: { car }, gearbox, solo: true });
+  const sim = createSim(track, { playerDef: { car }, solo: true });
   if (isPerfect) sim.perfectStart(sim.player);
   const drive = makeDriver(sim, speedProfile(track), () => 0.5);
   const rng = seededRandom(seed);
   const recorder = makeRecorder();
   while (!rules.isRaceOver(sim.player, sim.time, CFG)) {
     const wanted = drive(sim.player);
-    const input = {
-      ...wanted,
-      steer: quantizeSteer(wanted.steer + (rng() < 0.05 ? rng() - 0.5 : 0)),
-      shift: gearbox === 'manual' ? shiftLikeAuto(sim.player) : 0,
-    };
+    const input = { ...wanted, steer: quantizeSteer(wanted.steer + (rng() < 0.05 ? rng() - 0.5 : 0)) };
     recorder.add(input);
     sim.step(input);
     sim.events.length = 0;
   }
   assert.ok(sim.player.finished, `${map}: el piloto automático no llega a meta`);
-  return { map, car, gearbox, isPerfect, time: Number(sim.player.finishTime.toFixed(3)), replay: recorder.encode() };
+  return { map, car, isPerfect, time: Number(sim.player.finishTime.toFixed(3)), replay: recorder.encode() };
 }
 const RUNS = Object.fromEntries(MAP_IDS.map(id => [id, recordRun(id)]));
 
@@ -74,7 +66,7 @@ test('cada coche alcanza su velocidad punta en 7 a 14 s y no la pasa', () => {
   }
 });
 
-test('automático: sube hasta la última marcha y reduce al frenar', () => {
+test('la caja sube hasta la última marcha y reduce al frenar', () => {
   const sim = onStraight();
   hold(sim, 15);
   assert.equal(sim.player.gear, CFG.gearTop.length);
@@ -83,25 +75,22 @@ test('automático: sube hasta la última marcha y reduce al frenar', () => {
   assert.equal(sim.player.gear, 1);
 });
 
-test('manual: no cambia solo, el limitador corta y cada pulsación mueve una marcha', () => {
-  const sim = onStraight({ gearbox: 'manual' });
-  const top = CFG.maxSpeed * sim.player.stats.speed;
-  hold(sim, 6);
-  assert.equal(sim.player.gear, 1);
-  near(sim.player.speed, top * CFG.gearTop[0], 0.2);
-  hold(sim, CFG.step, { shift: 1 });
-  assert.equal(sim.player.gear, 2);
-  hold(sim, 6);
-  near(sim.player.speed, top * CFG.gearTop[1], 0.2);
-  hold(sim, 1, { shift: 1 });
-  assert.equal(sim.player.gear, CFG.gearTop.length);
-  hold(sim, 1, { shift: -1 });
-  assert.equal(sim.player.gear, 1);
+test('sin acelerador el coche se frena solo, y frenando gira menos', () => {
+  const [coasting, braking] = [onStraight({ speed: 40, gear: 5 }), onStraight({ speed: 40, gear: 5 })];
+  hold(coasting, 1, { gas: false });
+  hold(braking, 1, { gas: false, brake: true });
+  assert.ok(coasting.player.speed < 36 && coasting.player.speed > 28, `${coasting.player.speed}`);
+  assert.ok(braking.player.speed < 10);
+  const turned = input => {
+    const sim = onStraight({ speed: 40, gear: 5 });
+    hold(sim, 0.35, { steer: 1, ...input });
+    return sim.player.yaw;
+  };
+  assert.ok(turned({ brake: true }) < turned({}) && turned({}) < turned({ gas: false }));
 });
 
-test('marchas: la corta empuja más, la larga se ahoga y en el corte no hay empuje', () => {
+test('marchas: la corta empuja más, la larga se ahoga', () => {
   const last = CFG.gearTop.length;
-  assert.equal(rules.gearThrust(1, CFG.gearTop[0], CFG), 0);
   assert.ok(rules.gearThrust(1, 0.1, CFG) > rules.gearThrust(3, 0.5, CFG));
   assert.ok(rules.gearThrust(last, 0.05, CFG) < CFG.gearAccel[last - 1]);
   assert.ok(rules.gearThrust(last, 1, CFG) > 0);
@@ -109,17 +98,28 @@ test('marchas: la corta empuja más, la larga se ahoga y en el corte no hay empu
 
 /* ---------- Nitro, rebufo y derrape ---------- */
 
-test('nitro: supera la punta, se vacía a su ritmo y sin nitro no empuja', () => {
+test('nitro: supera la punta, se agota y no vuelve hasta soltar el botón y ganar carga', () => {
   const sim = onStraight({ speed: CFG.maxSpeed, gear: CFG.gearTop.length, nitro: 1 });
   const events = hold(sim, 2, { nitro: true });
   assert.equal(events.filter(e => e.type === 'nitro').length, 1);
   near(sim.player.speed, CFG.maxSpeed * CFG.nitroFactor, 0.1);
-  near(sim.player.nitro, 1 - 2 / CFG.nitroSeconds + 2 * CFG.nitroPerSecond, 0.01);
-  hold(sim, 4);
+  near(sim.player.nitro, 1 - 2 / CFG.nitroSeconds, 0.01);
+  hold(sim, CFG.nitroSeconds, { nitro: true });
+  assert.equal(sim.player.nitro, 0);
+  hold(sim, 4, { nitro: true });
   near(sim.player.speed, CFG.maxSpeed, 0.1);
-  sim.player.nitro = 0;
-  sim.step(IDLE);
-  assert.equal(sim.player.isBurning, false);
+  assert.equal(sim.player.nitro, 0); // no se rellena solo
+  sim.player.nitro = 1;
+  hold(sim, 0.1, { nitro: true });
+  assert.equal(sim.player.isBurning, false); // sin soltar el botón no prende
+  sim.player.nitro = CFG.nitroMinimum - 0.05;
+  hold(sim, 0.1);
+  hold(sim, 0.1, { nitro: true });
+  assert.equal(sim.player.isBurning, false); // con poca carga tampoco
+  sim.player.nitro = 0.5;
+  hold(sim, 0.1);
+  hold(sim, 0.1, { nitro: true });
+  assert.equal(sim.player.isBurning, true);
 });
 
 test('salida perfecta: más nitro y un segundo de empuje', () => {
@@ -163,7 +163,7 @@ test('derrape: entra con freno de mano y volante, cruza el coche, carga nitro y 
     assert.ok(started.some(e => e.type === 'driftStart'));
     assert.equal(Math.sign(sim.player.slip), side);
     assert.ok(Math.abs(sim.player.slip) > 0.3);
-    assert.ok(sim.player.nitro > 0.4 * CFG.nitroPerSecond);
+    assert.ok(sim.player.nitro > 0);
     hold(sim, 2.5);
     assert.equal(sim.player.drifting, false);
   }
@@ -184,6 +184,53 @@ test('muro: no se atraviesa, frena según el golpe y avisa', () => {
   assert.equal(hard.hit.side, 1);
   assert.ok(hard.hit.force > soft.hit.force);
   assert.ok(hard.speed < soft.speed && soft.speed < 50);
+});
+
+test('muro: ir pegado con acelerador y nitro frena a un tercio, corta el nitro y deja último', () => {
+  const sim = onStraight({ speed: CFG.maxSpeed, gear: CFG.gearTop.length, nitro: 1, x: 7 });
+  hold(sim, 2, { steer: 1, nitro: true });
+  assert.equal(sim.player.isBurning, false);
+  assert.ok(sim.player.speed < CFG.maxSpeed * (CFG.wallSpeed + 0.03), `${sim.player.speed}`);
+  for (const id of MAP_IDS) {
+    const race = createSim(TRACKS[id], { level: 'facil', seed: 3, hasTraffic: true });
+    while (!rules.isRaceOver(race.player, race.time, CFG)) {
+      race.step({ ...GAS, nitro: true });
+      race.events.length = 0;
+    }
+    assert.equal(race.standings().at(-1), race.player, id);
+  }
+});
+
+test('tráfico: circula, no se para en seco y frena a quien le da por detrás', () => {
+  const sim = createSim(TRACKS[MAP_IDS[0]], { seed: 2, hasTraffic: true });
+  assert.ok(sim.traffic.length > 8);
+  assert.equal(createSim(TRACKS[MAP_IDS[0]], { hasTraffic: true, solo: true }).traffic.length, 0);
+  const [v] = sim.traffic;
+  Object.assign(sim.player, { lap: 0, z: v.z - 12, x: v.x, speed: 50, gear: 6 });
+  const events = [];
+  for (let i = 0; i < 60; i++) {
+    sim.step(GAS);
+    events.push(...sim.events.splice(0));
+  }
+  assert.ok(events.some(e => e.type === 'bump' && e.racer === sim.player && e.other === v));
+  assert.ok(sim.player.speed < 40 && v.speed > v.cruise);
+});
+
+test('rivales: usan el nitro y ganan casi siempre a un piloto torpe en nivel normal', () => {
+  let wins = 0;
+  for (const id of MAP_IDS) {
+    const sim = createSim(TRACKS[id], { seed: 11, hasTraffic: true });
+    sim.player.auto = true;
+    sim.player.precision = 0.3;
+    const burned = new Set();
+    while (!rules.isRaceOver(sim.player, sim.time, CFG)) {
+      sim.step();
+      for (const e of sim.events.splice(0)) if (e.type === 'nitro') burned.add(e.racer.id);
+    }
+    assert.equal(burned.size, RACERS.length, id);
+    if (sim.standings()[0] !== sim.player) wins++;
+  }
+  assert.ok(wins >= 4, `${wins} de ${MAP_IDS.length}`);
 });
 
 test('vueltas: cuenta cada paso por meta y se queda con el tiempo de la última', () => {
@@ -223,7 +270,7 @@ test('fin: al llegar el jugador se estima al resto; por tiempo límite, nadie ti
 test('los rivales acaban la carrera en todos los circuitos y dificultades', () => {
   for (const id of MAP_IDS) {
     for (const level of Object.keys(CFG.levels)) {
-      const sim = createSim(TRACKS[id], { level, seed: 5 });
+      const sim = createSim(TRACKS[id], { level, seed: 5, hasTraffic: true });
       const rivals = sim.racers.filter(r => !r.player);
       sim.player.auto = true;
       while (sim.time < CFG.timeLimit && !rivals.every(r => r.finished)) {
@@ -248,7 +295,7 @@ test('la trigonometría propia coincide con la de Math', () => {
 
 test('misma semilla, misma carrera; otra semilla, otra carrera', () => {
   const race = seed => {
-    const sim = createSim(TRACKS[MAP_IDS[0]], { seed });
+    const sim = createSim(TRACKS[MAP_IDS[0]], { seed, hasTraffic: true });
     sim.player.auto = true;
     for (let i = 0; i < 1500; i++) sim.step();
     return JSON.stringify(sim.racers.map(r => [r.lap, r.z, r.x, r.yaw, r.speed, r.nitro]));
@@ -257,15 +304,13 @@ test('misma semilla, misma carrera; otra semilla, otra carrera', () => {
   assert.notEqual(race(3), race(4));
 });
 
-test('repetición: mismo tiempo exacto en cada circuito, coche y cambio', () => {
+test('repetición: mismo tiempo exacto en cada circuito y coche', () => {
   let seed = 10;
   for (const map of MAP_IDS) {
     for (const { id: car } of CARS) {
-      for (const gearbox of GEARBOXES) {
-        const run = recordRun(map, { car, gearbox, isPerfect: seed % 2 === 0, seed: seed++ });
-        assert.equal(verifyRecord(run), run.time, `${map} ${car} ${gearbox}`);
-        assert.ok(submitUrl(map, run), `${map} ${car} ${gearbox}: no cabe en la dirección`);
-      }
+      const run = recordRun(map, { car, isPerfect: seed % 2 === 0, seed: seed++ });
+      assert.equal(verifyRecord(run), run.time, `${map} ${car}`);
+      assert.ok(submitUrl(map, run), `${map} ${car}: no cabe en la dirección`);
     }
   }
 });
@@ -279,13 +324,11 @@ test('repetición: guarda cualquier mando y duración, hasta la carrera más lar
   };
   const all = [];
   for (let steer = -1; steer <= 1; steer += 0.25) {
-    for (const shift of [-1, 0, 1]) {
-      for (let keys = 0; keys < 8; keys++) all.push({ steer, shift, brake: keys > 3, handbrake: keys % 4 > 1, nitro: keys % 2 > 0 });
-    }
+    for (let keys = 0; keys < 16; keys++) all.push({ steer, gas: keys > 7, brake: keys % 8 > 3, handbrake: keys % 4 > 1, nitro: keys % 2 > 0 });
   }
   roundTrip(Array.from({ length: total }, (_, i) => all[i % all.length]));
   // duraciones a ambos lados de cada salto del formato
-  for (const count of [1, 17, 18, 19, 36, 37, 3743, 3744, 3745, 3762, 3763, total]) {
+  for (const count of [1, 23, 24, 25, 48, 49, 15359, 15360, 15361, 15384, 15385, total]) {
     roundTrip(Array.from({ length: count }, () => all[7]));
   }
   // al reloj no le da tiempo a pasar del límite antes que a la grabadora
@@ -300,7 +343,6 @@ test('repetición: rechaza basura y datos trucados sin lanzar errores', () => {
   const bad = extra => assert.equal(verifyRecord({ ...good, ...extra }), null, JSON.stringify(extra)?.slice(0, 80));
   for (const map of ['nada', '__proto__', 'constructor', [good.map], null, 3]) bad({ map });
   for (const car of ['nada', [good.car], null]) bad({ car });
-  for (const gearbox of ['nada', ['auto'], undefined]) bad({ gearbox });
   for (const replay of ['', 'A', 'AAA', '__AA', 'A A ', 'AA\n', 'ññ', 'A'.repeat(1e6), '_'.repeat(1000), {}, [good.replay], null, 7]) bad({ replay });
   bad({ replay: `AA${'__'.repeat(10)}` }); // más fotogramas que el tiempo límite
   bad({ replay: good.replay.slice(0, good.replay.length >> 1) }); // sin llegar a meta
@@ -322,7 +364,7 @@ function issueFrom(run, login = 'piloto-1') {
   const { searchParams } = new URL(submitUrl(run.map, run));
   return { number: 1, title: searchParams.get('title'), body: searchParams.get('body').replaceAll('\n', '\r\n'), user: { login }, created_at: '2026-01-02T03:04:05Z' };
 }
-const entry = (name, time) => ({ name, time, car: 'kitsune', gearbox: 'auto', isPerfect: false, replay: name, date: '2026-01-01T00:00:00Z' });
+const entry = (name, time) => ({ name, time, car: 'kitsune', isPerfect: false, replay: name, date: '2026-01-01T00:00:00Z' });
 
 test('récords: apunta la marca con el tiempo de la repetición, no con el declarado', () => {
   const issue = issueFrom({ ...RUN, time: 1 });

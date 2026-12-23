@@ -4,7 +4,7 @@ import { CFG, CARS, LEDS, PAINTS, RIMS, VINYLS } from './config.js';
 import { MAP_IDS } from './tracks.js';
 
 const SETUP_KEY = 'dc-garaje-noche';
-const bestKey = mapId => `dc-noche-${mapId}`;
+const bestKey = mapId => `dc-noche2-${mapId}`; // el número cambia con la física: las marcas viejas ya no se pueden repetir
 
 function read(key) {
   try {
@@ -34,12 +34,12 @@ export function loadSetup() {
     led: pick('led', LEDS),
     rim: pick('rim', RIMS, RIMS[1]),
     level: pick('level', Object.keys(CFG.levels), 'normal'),
-    gearbox: pick('gearbox', ['auto', 'manual']),
+    traffic: pick('traffic', ['si', 'no']),
   };
 }
 export const saveSetup = setup => write(SETUP_KEY, setup);
 
-/** Mejor contrarreloj del circuito: { time, car, gearbox, isPerfect, replay } o null. */
+/** Mejor contrarreloj del circuito: { time, car, isPerfect, replay } o null. */
 export const bestRun = mapId => read(bestKey(mapId));
 export function saveBestRun(mapId, run) {
   const best = bestRun(mapId);

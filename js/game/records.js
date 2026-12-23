@@ -28,13 +28,13 @@ export const recordsOf = mapId => records[mapId] ?? [];
 
 /** Página de GitHub con la marca ya escrita: solo falta pulsar «Create». Null si no cabe: haría falta cambiar de mando más de 3500 veces. */
 export function submitUrl(mapId, run) {
-  const { car, gearbox, isPerfect, replay } = run;
+  const { car, isPerfect, replay } = run;
   const body = [
     'Esta marca se comprueba sola: una acción repite la carrera y, si el tiempo es real, la apunta en la tabla.',
     'No cambies el bloque de abajo.',
     '',
     '```json',
-    JSON.stringify({ map: mapId, car, gearbox, isPerfect, replay }),
+    JSON.stringify({ map: mapId, car, isPerfect, replay }),
     '```',
   ].join('\n');
   const query = new URLSearchParams({ title: `[récord] ${MAPS[mapId].name} · ${run.time.toFixed(3)} s`, body });

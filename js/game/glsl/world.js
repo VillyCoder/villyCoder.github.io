@@ -68,7 +68,7 @@ uniform float uTime, uWet, uMoon;
 out vec4 fragment;
 ${NOISE}${LIGHTING}${FOG}${MATERIALS}${LEAVES}
 // material → capa de textura, metros por repetición, rugosidad si no hay textura y metal
-const int LAYER[26] = int[26](0, 1, 2, 3, 4, 5, 6, 7, 6, -1, -1, -1, -1, -1, 8, 9, 10, -1, 11, 12, -1, -1, -1, -1, 13, 14);
+const int LAYER[26] = int[26](0, 1, 2, 3, 4, 5, 6, 7, 6, -1, -1, -1, -1, -1, 8, 9, 10, -1, 11, 12, -1, -1, -1, -1, -1, 13);
 const float METRES[26] = float[26](3., 2., 3., 3., 1.5, 2., 2., 2., 2., 1., 1., 1., 1., 1., 4., 3., 4., 1., 1.5, 2., 1., 1., 1., 1., 2., 3.);
 const float METAL[26] = float[26](0., 0., 0., 0., 0., 0., .0, .75, .0, 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 1., 0., 0.);
 
@@ -108,7 +108,7 @@ vec3 room(vec2 at, vec3 ray, vec2 size, float deep, vec2 id, float lit, bool isS
   return color * fall * lit;
 }
 void main() {
-  vec3 n = normalize(vNormal);
+  vec3 n = normalize(vNormal + 1e-6);
   vec3 toEye = normalize(uEye - vWorld);
   if (dot(n, toEye) < 0. && vMaterial == 17) n = -n; // las hojas se ven por las dos caras
   vec3 tint = vColor * vLook.rgb;
@@ -148,7 +148,7 @@ void main() {
     s.albedo = vec3(.01);
     s.rough = .04 + .05 * noise(vWorld.xy * .8 + vWorld.z);
     s.n = normalize(n + (noise(vWorld.xy * .5 + vWorld.z * .5) - .5) * .02);
-    glow = inside * (1. - .8 * pow(1. - max(dot(n, toEye), 0.), 4.)) * vShade;
+    glow = inside * (1. - .8 * pow(1. - clamp(dot(n, toEye), 0., 1.), 4.)) * vShade;
   } else if (vMaterial == 10) { // lámpara o tubo
     glow = tint * 7.;
     s.albedo = tint;
@@ -235,6 +235,7 @@ vec4 trace(vec3 origin, vec3 direction, float jitter, float roughness) {
   }
   return vec4(0.);
 }
+float gauss(float x) { return exp(-x * x); }
 float stripe(float x, float at, float width) {
   float blur = fwidth(x);
   return smoothstep(width + blur, width - blur, abs(x - at));
@@ -243,17 +244,16 @@ void main() {
   float x = vUv.x, z = vUv.y, half_ = uMarks.x, style = uMarks.y;
   vec3 toEye = normalize(uEye - vWorld);
   float away = distance(uEye, vWorld);
-  vec3 flatNormal = normalize(vNormal);
+  vec3 flatNormal = normalize(vNormal + 1e-6);
   vec3 a, b; float ra, rb;
   // dos lecturas a escalas distintas, para que no se note la repetición
-  bool isCobble = style > 1.5 && style < 2.5, isGarage = style > 2.5;
-  vec3 na = readMaterial(isCobble ? 13 : 8, vWorld.xz / (isCobble ? 1.4 : 4.), flatNormal, vWorld, 1., a, ra);
+  bool isGarage = style > 2.5;
+  vec3 na = readMaterial(8, vWorld.xz / 4., flatNormal, vWorld, 1., a, ra);
   vec3 nb = readMaterial(8, vWorld.zx / 7.3 + .37, flatNormal, vWorld, .7, b, rb);
-  float blend = isCobble ? 0. : smoothstep(.35, .65, fbm(vWorld.xz * .13));
+  float blend = smoothstep(.35, .65, fbm(vWorld.xz * .13));
   vec3 asphalt = mix(a, b, blend) * (.7 + .6 * fbm(vWorld.xz * .05));
   vec3 bumped = normalize(mix(na, nb, blend));
   float rough = mix(ra, rb, blend);
-  if (isCobble) bumped = normalize(mix(flatNormal, bumped, mix(.7, .25, smoothstep(6., 40., away)))); // de lejos las juntas harían pana
   if (isGarage) { // hormigón pulido y sellado
     bumped = readMaterial(0, vWorld.xz / 3.7, flatNormal, vWorld, .5, asphalt, rough);
     asphalt *= .2 + .3 * fbm(vWorld.xz * .4);
@@ -261,9 +261,9 @@ void main() {
   }
   // rodadas pulidas y manchas de aceite en el centro de cada carril
   float lane = half_ * .5;
-  float track = exp(-pow((abs(abs(x) - lane) - .85) * 2.2, 2.));
+  float track = gauss((abs(abs(x) - lane) - .85) * 2.2);
   asphalt *= 1. - .22 * track;
-  asphalt *= 1. - .35 * exp(-pow(abs(abs(x) - lane) * 2.2, 2.)) * fbm(vec2(x * 2., z * .3));
+  asphalt *= 1. - .35 * gauss((abs(x) - lane) * 2.2) * fbm(vec2(x * 2., z * .3));
 
   // pintura gastada
   float worn = smoothstep(.25, .6, fbm(vWorld.xz * 2.1) * .7 + fbm(vWorld.xz * 11.) * .4);
@@ -324,7 +324,7 @@ void main() {
   vec2 wobble = (vec2(noise(vWorld.xz * 38.), noise(vWorld.xz * 38. + 70.)) - .5) * rough * .22 * smoothstep(60., 8., away);
   vec3 ray = reflect(-toEye, normalize(n + vec3(wobble.x, 0., wobble.y)));
   ray.y = abs(ray.y) + .002;
-  float fresnel = .025 + .975 * pow(1. - max(dot(n, toEye), 0.), 5.);
+  float fresnel = .025 + .975 * pow(1. - clamp(dot(n, toEye), 0., 1.), 5.);
   vec4 hit = vec4(0.);
   vec3 far = ray;
   if (isGarage) {

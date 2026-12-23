@@ -1,8 +1,9 @@
 // Los circuitos, a escala reducida e inspirados en sitios reales. `path` son las esquinas
 // [x, z, altura, radio] en metros: rectas unidas por arcos de ese radio.
 // La salida está en la primera esquina-recta, en (0, 0), mirando hacia +x.
+// Se escriben en pequeño y `grow` los lleva a su tamaño.
 // `zones` reparte la vuelta (0 a 1) en ambientes; cada uno trae su decorado y sus luces (ver city.js).
-export const MAPS = {
+const DRAWINGS = {
   // manzanas de barrio comercial japonés: calles estrechas, esquinas de 90 grados y un gran cruce
   neon: {
     id: 'neon',
@@ -30,7 +31,7 @@ export const MAPS = {
   londres: {
     id: 'londres',
     name: 'Vuelta al Támesis',
-    desc: 'Dos puentes, adoquín mojado y ladrillo viejo',
+    desc: 'Dos puentes, asfalto mojado y ladrillo viejo',
     place: 'Inspirado en el centro de Londres',
     kanji: '霧の都',
     banked: 0, // calles de ciudad, sin peralte
@@ -124,6 +125,11 @@ export const MAPS = {
     ground: 0,
   },
 };
+export const SIZE = 1.6;
+const CORNER_SIZE = 1.25; // las esquinas crecen menos que las rectas: siguen pidiendo freno
+const HEIGHT = 1.35;
+const grow = map => ({ ...map, fogDensity: map.fogDensity / CORNER_SIZE, path: map.path.map(([x, z, y, radius]) => [x * SIZE, z * SIZE, y * HEIGHT, radius * CORNER_SIZE]) });
+export const MAPS = Object.fromEntries(Object.entries(DRAWINGS).map(([id, map]) => [id, grow(map)]));
 export const MAP_IDS = Object.keys(MAPS);
 
 /** El garaje se monta sobre una recta cualquiera: así el coche se coloca igual que en carrera (ver workshop.js). */

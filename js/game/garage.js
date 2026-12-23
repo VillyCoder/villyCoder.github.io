@@ -40,7 +40,7 @@ const SECTIONS = [
   ['map', 'Circuito', group('Elige circuito', MAP_IDS.map(mapCard), 'opts--maps')],
   ['race', 'Carrera', group('Modo', plates('mode', [['carrera', 'Contra las IA', 'Dos vueltas, cinco rivales'], ['crono', 'Contrarreloj', 'Tú, tu fantasma y el récord']]))
     + group('Rivales', plates('level', [['facil', 'Tranquilos'], ['normal', 'Rápidos'], ['dificil', 'Sin piedad']]), 'opts--level')
-    + group('Cambio', plates('gearbox', [['auto', 'Automático'], ['manual', 'Manual', 'E sube, Q baja']]))],
+    + group('Tráfico', plates('traffic', [['si', 'Con tráfico', 'Taxis, furgonetas y autobuses'], ['no', 'Calles vacías']]), 'opts--traffic')],
   ['color', 'Pintura', group('Color de la carrocería', swatches('color', PAINTS))],
   ['vinyl', 'Vinilos', group('Vinilo', plates('vinyl', VINYLS.map(v => [v, v])))],
   ['rim', 'Llantas', group('Color de las llantas', swatches('rim', RIMS))],
@@ -87,7 +87,7 @@ export function bindGarage(el, setup) {
   function paint() {
     for (const [name, value] of Object.entries(setup)) $(`input[name="${name}"][value="${value}"]`).checked = true;
     paintHead();
-    $('.opts--level').hidden = setup.mode === 'crono';
+    for (const only of ['.opts--level', '.opts--traffic']) $(only).hidden = setup.mode === 'crono';
     $('[data-race-note]').textContent = `${MAPS[setup.map].name} · ${setup.mode === 'crono' ? 'contrarreloj' : 'carrera'}`;
     for (const label of el.querySelectorAll('[data-best]')) {
       const record = recordsOf(label.dataset.best)[0];

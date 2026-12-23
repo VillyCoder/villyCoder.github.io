@@ -20,14 +20,11 @@ export const gameHTML = () => `
   </div>
   <div class="game__pad" hidden>
     <button type="button" class="game__btn game__btn--nitro" data-hold="nitro" aria-label="Nitro: mantén pulsado">NITRO</button>
-    <button type="button" class="game__btn" data-hold="handbrake" aria-label="Freno de mano para derrapar: mantén pulsado">DERRAPE</button>
+    <button type="button" class="game__btn game__btn--drift" data-hold="handbrake" aria-label="Freno de mano para derrapar: mantén pulsado">DERRAPE</button>
     <button type="button" class="game__btn game__btn--brake" data-hold="brake" aria-label="Freno: mantén pulsado">FRENO</button>
+    <button type="button" class="game__btn game__btn--gas" data-hold="gas" aria-label="Acelerador: mantén pulsado">GAS</button>
   </div>
-  <div class="game__shift" hidden>
-    <button type="button" class="game__btn game__btn--gear" data-act="up" aria-label="Subir marcha">+</button>
-    <button type="button" class="game__btn game__btn--gear" data-act="down" aria-label="Bajar marcha">−</button>
-  </div>
-  <p class="game__hint" hidden>Arrastra el dedo para girar</p>
+  <p class="game__hint" hidden>Mantén GAS y arrastra el otro dedo para girar</p>
 
   <div class="game__screen game__screen--title" data-screen="title">
     <svg width="0" height="0" aria-hidden="true"><filter id="spray"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" result="grain"/><feDisplacementMap in="SourceGraphic" in2="grain" scale="7" result="edge"/><feColorMatrix in="grain" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -7 5"/><feComposite in="edge" operator="in"/></filter></svg>
@@ -43,9 +40,9 @@ export const gameHTML = () => `
     </div>
     <div class="game__foot">
       <ul class="game__keys">
-        <li>Acelera solo</li><li><kbd>←</kbd><kbd>→</kbd> girar</li><li><kbd>↑</kbd> nitro</li><li><kbd>↓</kbd> freno</li><li><kbd>Espacio</kbd> derrapar</li>
-        <li><kbd>C</kbd> cámara</li><li><kbd>V</kbd> mirar atrás</li><li><kbd>E</kbd> sube marcha</li><li><kbd>Q</kbd> baja marcha</li><li><kbd>P</kbd> pausa</li>
-        <li class="game__keys-touch">Acelera solo. Arrastra a la izquierda para girar y usa los botones de la derecha.</li>
+        <li><kbd>↑</kbd> acelerar</li><li><kbd>↓</kbd> frenar</li><li><kbd>←</kbd><kbd>→</kbd> girar</li><li><kbd>Mayús</kbd> nitro</li><li><kbd>Espacio</kbd> derrapar</li>
+        <li><kbd>C</kbd> cámara</li><li><kbd>V</kbd> mirar atrás</li><li><kbd>P</kbd> pausa</li>
+        <li class="game__keys-touch">Arrastra a la izquierda para girar. A la derecha, acelerador, freno, nitro y derrape.</li>
       </ul>
       <div class="game__toggles">${audioButtons()}</div>
     </div>

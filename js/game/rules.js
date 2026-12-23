@@ -76,6 +76,8 @@ export function makeRacer(def, i) {
     driftScore: 0,
     nitro: 0,
     isBurning: false,
+    isNitroReady: true, // se apaga al vaciar el depósito, hasta soltar el botón con carga suficiente
+    throttle: 0,
     boostUntil: 0,
     gear: 1,
     shiftCutUntil: 0,
@@ -95,7 +97,7 @@ export function rpm(gear, speedFrac, cfg) {
   return Math.max(cfg.idleRpm, speedFrac / cfg.gearTop[gear - 1]);
 }
 
-/** Cambio automático: sube al llegar al corte, baja si las vueltas caen. Devuelve la marcha nueva. */
+/** La caja cambia sola: sube al llegar al corte, baja si las vueltas caen. Devuelve la marcha nueva. */
 export function autoGear(gear, speedFrac, cfg) {
   const n = cfg.gearTop.length;
   if (gear < n && rpm(gear, speedFrac, cfg) >= cfg.shiftUpRpm) return gear + 1;
@@ -103,22 +105,14 @@ export function autoGear(gear, speedFrac, cfg) {
   return gear;
 }
 
-/** Cambio manual: +1 / -1 dentro de 1..n. */
-export const shiftGear = (gear, dir, cfg) => Math.max(1, Math.min(cfg.gearTop.length, gear + dir));
-
 /**
- * Empuje de la marcha: más en las cortas, nada en el corte (limitador)
- * y menos si la marcha es demasiado larga para la velocidad.
+ * Empuje de la marcha: más en las cortas y menos si la marcha es demasiado larga para la velocidad.
  */
 export function gearThrust(gear, speedFrac, cfg) {
   const r = rpm(gear, speedFrac, cfg);
-  if (r >= 1 && gear < cfg.gearTop.length) return 0;
   const lug = r < cfg.lugRpm ? 0.35 + 0.65 * (r / cfg.lugRpm) : 1;
   return cfg.gearAccel[gear - 1] * lug;
 }
-
-/** Velocidad máxima que permite la marcha (en manual no pasa del corte). */
-export const gearLimit = (gear, cfg) => cfg.gearTop[gear - 1];
 
 /* ---------- Rebufo ---------- */
 

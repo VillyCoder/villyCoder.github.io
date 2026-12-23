@@ -1,12 +1,33 @@
 // Sonido del juego con WebAudio. Todo apagado por defecto; se crea al primer toque del usuario.
-// Las capas continuas (motor, derrape, viento, nitro) cambian con setTargetAtTime para evitar clics.
+// Motores y gomas son grabaciones reales (ver herramientas/sonidos.mjs): bucles a varias vueltas, con carga y en
+// retención, que se funden entre sí y se aceleran para seguir al motor. Lo demás se sintetiza aquí.
+// Las capas continuas cambian con setTargetAtTime para evitar clics.
+import { SAMPLES } from './samples.js';
+import { clamp } from './util.js';
+
+const LOOPS_URL = new URL('../../assets/juego/sonidos.mp3', import.meta.url);
+const [IDLE_REVS, REVS_RANGE] = [8, 108]; // vueltas por segundo: 8 + 108 × aguja
+
+/** Voz de cada coche: tono, graves, saturación, soplido del turbo y traqueteo de cilindros desiguales. */
+const VOICES = {
+  kitsune: { pitch: 1, bass: 4, drive: 2.2, turbo: 0.8, rumble: 0 },
+  raijin: { pitch: 0.8, bass: 7, drive: 2.8, turbo: 0.6, rumble: 0.12 },
+  hayabi: { pitch: 0.9, bass: 6, drive: 2.4, turbo: 1, rumble: 0.34 },
+  onibi: { pitch: 1.13, bass: 2, drive: 1.8, turbo: 0, rumble: 0 },
+};
+const PULLING = ['idle', 'low', 'middle', 'high']; // de menos a más vueltas
+const COASTING = ['idle', 'coastLow', 'coastHigh'];
 
 export function makeAudio() {
   let ac = null; // AudioContext
   let sfxBus = null;
   let musicBus = null;
   let noise = null; // ruido blanco compartido
-  let engine = null; // nodos de las capas continuas
+  let layers = null; // ruidos continuos: viento, nitro, lluvia…
+  let motor = null; // el del jugador
+  let rivalMotor = null; // el del rival más cercano
+  let squeal = null;
+  let scrub = null;
   let sfxOn = false;
   let musicOn = false;
   let musicTimer = 0;
@@ -20,7 +41,7 @@ export function makeAudio() {
     compressor.threshold.value = -16;
     compressor.knee.value = 12;
     compressor.ratio.value = 4;
-    const master = makeGain(0.55);
+    const master = makeGain(0.6);
     master.connect(compressor).connect(ac.destination);
     sfxBus = makeGain(0);
     sfxBus.connect(master);
@@ -29,7 +50,38 @@ export function makeAudio() {
     noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
     const samples = noise.getChannelData(0);
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-    engine = buildEngine();
+    layers = buildLayers();
+    loadLoops();
+  }
+  /** Descarga las grabaciones y arranca los bucles; hasta entonces, el juego va sin motor. */
+  async function loadLoops() {
+    try {
+      const response = await fetch(LOOPS_URL);
+      if (!response.ok) throw new Error(`Sonidos: ${response.status}`);
+      const recording = await ac.decodeAudioData(await response.arrayBuffer());
+      const play = (name, destination) => {
+        const { start, length } = SAMPLES[name];
+        const source = ac.createBufferSource();
+        source.buffer = recording;
+        source.loop = true;
+        [source.loopStart, source.loopEnd] = [start, start + length];
+        const volume = makeGain(0);
+        source.connect(volume).connect(destination);
+        source.start(0, start);
+        return { source, volume };
+      };
+      motor = makeMotor(play, sfxBus);
+      const side = ac.createStereoPanner?.() ?? makeGain(1);
+      side.connect(sfxBus);
+      rivalMotor = { ...makeMotor(play, side), side };
+      // a la goma se le quita el motor del coche con que se grabó
+      const tyres = makeFilter('highpass', 620, 0.8);
+      tyres.connect(sfxBus);
+      squeal = play('squeal', tyres);
+      scrub = play('scrub', tyres);
+    } catch (error) {
+      console.warn(error); // sin grabaciones se juega igual
+    }
   }
 
   function makeGain(value) {
@@ -77,38 +129,64 @@ export function makeAudio() {
     return volume;
   }
   /** Curva que satura la onda y le da el gruñido del escape. */
-  function makeDistortion() {
+  const saturation = drive => Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * drive) / Math.tanh(drive));
+
+  /** Motor de coche: los bucles grabados, el timbre del escape y su volumen. */
+  function makeMotor(play, destination) {
+    const mixer = makeGain(1);
+    const bass = makeFilter('lowshelf', 130);
     const shaper = ac.createWaveShaper();
-    shaper.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 2.6));
-    return shaper;
+    const exhaust = makeFilter('lowpass', 2000, 0.6);
+    const volume = makeGain(0);
+    // el micrófono del escape hunde los medios, y son lo único que da un altavoz pequeño
+    const presence = makeFilter('peaking', 750, 0.6);
+    presence.gain.value = 8;
+    mixer.connect(bass).connect(shaper).connect(presence).connect(exhaust).connect(volume).connect(destination);
+    // traqueteo: el volumen late una vez por vuelta, como con colectores desiguales
+    const beat = makeOscillator('sine');
+    const beatDepth = makeGain(0);
+    beat.connect(beatDepth).connect(mixer.gain);
+    const loops = Object.fromEntries([...new Set([...PULLING, ...COASTING])].map(name => [name, play(name, mixer)]));
+    let shown = null; // coche cuya voz lleva puesta
+
+    /** `rpm` y `throttle` de 0 a 1; `doppler` multiplica el tono. */
+    function set({ car, rpm, throttle, loudness, doppler = 1, brightness = 1 }) {
+      const voice = VOICES[car];
+      if (shown !== car) {
+        shown = car;
+        bass.gain.value = voice.bass;
+        shaper.curve = saturation(voice.drive);
+        glide(beatDepth.gain, voice.rumble, 0.05);
+      }
+      const revs = (IDLE_REVS + rpm * REVS_RANGE) * voice.pitch;
+      const levels = {};
+      for (const [names, share] of [[PULLING, throttle], [COASTING, 1 - throttle]]) {
+        const at = names.map(name => SAMPLES[name].revs);
+        const next = at.findIndex(v => v > revs);
+        const upper = next < 0 ? names.length - 1 : Math.max(1, next);
+        const t = clamp((revs - at[upper - 1]) / (at[upper] - at[upper - 1]), 0, 1);
+        for (const [name, part] of [[names[upper - 1], Math.cos((t * Math.PI) / 2)], [names[upper], Math.sin((t * Math.PI) / 2)]]) {
+          levels[name] = (levels[name] ?? 0) + part * share;
+        }
+      }
+      for (const [name, { source, volume: gain }] of Object.entries(loops)) {
+        glide(source.playbackRate, clamp((revs * doppler) / SAMPLES[name].revs, 0.3, 3), 0.025);
+        glide(gain.gain, levels[name] ?? 0, 0.035);
+      }
+      glide(beat.frequency, revs, 0.025);
+      glide(exhaust.frequency, (700 + throttle * 1900 + rpm * 2000) * brightness, 0.05);
+      glide(volume.gain, loudness * (0.42 + 0.58 * throttle), 0.04);
+    }
+    return { set };
   }
 
-  function buildEngine() {
-    // motor: sierras desafinadas a media vuelta de cigüeñal, saturadas y por un filtro que se abre al acelerar
-    const voices = [[0.5, 'sawtooth', 0.5], [1, 'sawtooth', 0.42], [1.5, 'square', 0.16], [2.01, 'sawtooth', 0.2]].map(([ratio, type, level], i) => {
-      const oscillator = makeOscillator(type, i * 5);
-      return { ratio, oscillator, gain: makeGain(level) };
-    });
-    const mixer = makeGain(0.8);
-    const lowpass = makeFilter('lowpass', 600, 2);
-    const volume = makeGain(0);
-    for (const { oscillator, gain } of voices) oscillator.connect(gain).connect(mixer);
-    mixer.connect(makeDistortion()).connect(lowpass).connect(volume).connect(sfxBus);
-    const whistle = makeOscillator('sine');
-    const whistleVolume = makeGain(0);
-    whistle.connect(whistleVolume).connect(sfxBus);
+  function buildLayers() {
     return {
-      voices,
-      lowpass,
-      volume,
-      whistle,
-      whistleVolume,
       echo: makeEcho(),
-      intake: makeNoiseLayer('bandpass', 700, 1.5, volume), // admisión: sube con el acelerador
-      skid: makeNoiseLayer('bandpass', 1500, 5, sfxBus),
-      scrape: makeNoiseLayer('bandpass', 3100, 4, sfxBus),
+      turbo: makeNoiseLayer('bandpass', 5000, 14, sfxBus), // soplido: sube con la presión
+      scrape: makeNoiseLayer('bandpass', 2600, 1.6, sfxBus),
       wind: makeNoiseLayer('lowpass', 500, 0.7, sfxBus),
-      nitro: makeNoiseLayer('bandpass', 1800, 0.6, sfxBus),
+      nitro: makeNoiseLayer('bandpass', 2400, 0.7, sfxBus),
       rain: makeNoiseLayer('highpass', 5200, 0.4, sfxBus),
     };
   }
@@ -116,27 +194,53 @@ export function makeAudio() {
   /** Lleva un parámetro a su valor en unos `seconds`, sin saltos. */
   const glide = (param, value, seconds) => param.setTargetAtTime(value, ac.currentTime, seconds);
 
-  /** Llamada en cada fotograma con el estado del coche del jugador; todo va de 0 a 1 salvo la marcha. */
-  function update({ active, rpm, gear, throttle, isCut, skid, scrape, speed, nitro, rain, isInside }) {
+  /**
+   * Llamada en cada fotograma con el estado del coche del jugador; todo va de 0 a 1.
+   * `rival`: el más cercano, con su distancia en metros, a qué lado va (-1 a 1) y a cuántos m/s se acerca, o null.
+   */
+  let pressure = 0; // del turbo
+  function update({ active, car, rpm, throttle, isCut, skid, scrape, speed, nitro, rain, isInside, rival }) {
     if (!ac || !sfxOn) return;
     const on = active ? 1 : 0;
-    const pitch = 34 + rpm * 128 + gear * 3;
-    for (const { ratio, oscillator } of engine.voices) glide(oscillator.frequency, pitch * ratio * 2, 0.025);
-    glide(engine.lowpass.frequency, 260 + rpm * 1500 + throttle * 700 + nitro * 900, 0.05);
-    glide(engine.volume.gain, on * (0.05 + throttle * 0.07) * (isCut ? 0.25 : 1), isCut ? 0.012 : 0.05);
-    glide(engine.intake.volume.gain, on * throttle * 0.5, 0.08);
-    glide(engine.intake.filter.frequency, 500 + rpm * 1300, 0.08);
-    // silbido del turbo: tarda en coger presión y se corta al cambiar
-    glide(engine.whistle.frequency, 2200 + rpm * 4200, 0.12);
-    glide(engine.whistleVolume.gain, on * (isCut ? 0 : rpm * rpm * throttle * 0.012), isCut ? 0.02 : 0.25);
-    glide(engine.skid.volume.gain, on * skid * 0.2, 0.06);
-    glide(engine.skid.filter.frequency, 1050 + speed * 700 + skid * 250, 0.1);
-    glide(engine.scrape.volume.gain, on * scrape * speed * 0.3, 0.03);
-    glide(engine.wind.volume.gain, on * speed * speed * 0.09, 0.12);
-    glide(engine.wind.filter.frequency, 300 + speed * 900, 0.15);
-    glide(engine.nitro.volume.gain, on * nitro * 0.12, 0.08);
-    glide(engine.rain.volume.gain, on * (isInside ? 0 : rain) * 0.03, 0.3);
-    glide(engine.echo.gain, isInside ? 0.5 : 0, 0.2);
+    pressure += (throttle * rpm - pressure) * (throttle > 0.5 ? 0.035 : 0.3);
+    motor?.set({ car, rpm, throttle: isCut ? 0 : throttle, loudness: on * (isCut ? 0.5 : 0.85), brightness: 1 + nitro * 0.4 });
+    if (rivalMotor) {
+      const near = rival ? 1 / (1 + (rival.distance / 9) ** 2) : 0;
+      const doppler = rival ? 343 / (343 - clamp(rival.closing, -60, 60)) : 1;
+      rivalMotor.set({ car: rival?.car ?? car, rpm: rival?.rpm ?? 0.2, throttle: rival?.throttle ?? 0, loudness: on * near * 0.75, doppler, brightness: 0.35 + near * 0.6 });
+      if (rivalMotor.side.pan) glide(rivalMotor.side.pan, (rival?.side ?? 0) * 0.8, 0.08);
+    }
+    if (squeal) {
+      // un derrape suave chilla; uno fuerte, además, raspa
+      glide(squeal.volume.gain, on * skid * 0.5, 0.05);
+      glide(squeal.source.playbackRate, 0.86 + speed * 0.2 + skid * 0.08, 0.1);
+      glide(scrub.volume.gain, on * skid * skid * 0.7, 0.07);
+      glide(scrub.source.playbackRate, 0.9 + speed * 0.25, 0.1);
+    }
+    glide(layers.turbo.filter.frequency, 2600 + pressure * 5200, 0.06);
+    glide(layers.turbo.volume.gain, on * VOICES[car].turbo * pressure * pressure * 0.16, 0.05);
+    glide(layers.scrape.volume.gain, on * scrape * (0.1 + speed) * 0.5, 0.03);
+    glide(layers.wind.volume.gain, on * speed * speed * 0.1, 0.12);
+    glide(layers.wind.filter.frequency, 300 + speed * 900, 0.15);
+    glide(layers.nitro.volume.gain, on * nitro * 0.13, 0.06);
+    glide(layers.rain.volume.gain, on * (isInside ? 0 : rain) * 0.03, 0.3);
+    glide(layers.echo.gain, isInside ? 0.5 : 0.07, 0.2); // en la calle también rebota algo en las fachadas
+    if (on && VOICES[car].turbo && wasPulling && !throttle && pressure > 0.45) blowOff(pressure * VOICES[car].turbo);
+    if (on && wasPulling && !throttle && rpm > 0.6) backfire(2 + Math.floor(Math.random() * 3));
+    wasPulling = throttle > 0.5;
+  }
+  let wasPulling = false;
+  /** Descarga del turbo al soltar: un soplido que tartamudea. */
+  function blowOff(strength) {
+    for (let i = 0; i < 6; i++) burst(0.05, { type: 'bandpass', f: 3200 - i * 260, vol: 0.2 * strength * 0.8 ** i, q: 1.4, delay: i * 0.042 });
+  }
+  /** Petardeo del escape: gasolina sin quemar. */
+  function backfire(count) {
+    let delay = 0.05;
+    for (let i = 0; i < count; i++) {
+      burst(0.07, { f: 1500, to: 180, vol: 0.4 * (0.5 + Math.random() * 0.5), q: 0.8, delay });
+      delay += 0.05 + Math.random() * 0.11;
+    }
   }
 
   /** Volumen de un sonido suelto: ataque breve para que no haga clic y caída hasta el silencio. */
@@ -175,11 +279,8 @@ export function makeAudio() {
 
   const fx = {
     shift(up) {
-      burst(0.05, { f: 300, vol: 0.12 });
-      if (!up) return;
-      // descarga del turbo y petardeo del escape
-      burst(0.26, { type: 'bandpass', f: 3400, to: 1100, vol: 0.09, q: 2.2, delay: 0.02 });
-      for (let i = 0; i < 3; i++) burst(0.06, { f: 420 - i * 60, vol: 0.2, q: 2, delay: 0.05 + i * 0.055 });
+      burst(0.035, { f: 420, vol: 0.12 }); // el golpe de la palanca
+      if (up && Math.random() < 0.5) backfire(1);
     },
     nitro() {
       burst(0.8, { type: 'bandpass', f: 500, to: 5200, vol: 0.22, q: 0.9 });
@@ -189,9 +290,12 @@ export function makeAudio() {
       burst(0.12, { type: 'bandpass', f: 1700, vol: 0.09, q: 3 });
     },
     crash(force) {
-      burst(0.32, { f: 1500, to: 160, vol: 0.34 * force });
-      burst(0.2, { type: 'bandpass', f: 2600, vol: 0.12 * force, q: 6 });
-      tone(88, 0.24, { type: 'sine', vol: 0.26 * force, to: 38 });
+      burst(0.09, { type: 'highpass', f: 1400, vol: 0.3 * force }); // el golpe seco
+      burst(0.4, { f: 1300, to: 130, vol: 0.5 * force });
+      tone(82, 0.22, { type: 'sine', vol: 0.34 * force, to: 34 });
+      // la chapa: parciales que no casan entre sí
+      for (const [f, length] of [[412, 0.3], [687, 0.24], [1130, 0.18], [1874, 0.13], [2960, 0.09]]) tone(f * (0.94 + Math.random() * 0.12), length, { type: 'triangle', vol: 0.05 * force });
+      for (let i = 0; i < 4; i++) burst(0.04, { type: 'bandpass', f: 2500 + Math.random() * 3000, vol: 0.1 * force, q: 4, delay: 0.08 + Math.random() * 0.3 }); // cristales y trozos
     },
     draft() {
       burst(0.5, { type: 'bandpass', f: 300, to: 1600, vol: 0.18, q: 1.2 });
