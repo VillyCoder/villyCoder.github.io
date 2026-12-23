@@ -320,15 +320,15 @@ export function makeAudio() {
     limiter(seconds) {
       if (!motor || !sfxOn) return;
       for (let delay = 0; delay < seconds - 0.03; delay += 0.055) {
-        motor.cut(0.75, delay, 0.024);
-        pop(1.3 + Math.random() * 0.8, delay + 0.012);
+        motor.cut(0.5, delay, 0.024);
+        pop(0.8 + Math.random() * 0.5, delay + 0.012);
       }
     },
     shift(up) {
       burst(0.06, { f: 190, vol: 0.16 }); // el tirón de la transmisión
       if (!up) return pop(0.5, 0.05);
-      pop(3, 0.02);
-      if (Math.random() < 0.6) pop(1 + Math.random() * 0.8, 0.09 + Math.random() * 0.05);
+      pop(1.7, 0.02);
+      if (Math.random() < 0.6) pop(0.6 + Math.random() * 0.5, 0.09 + Math.random() * 0.05);
     },
     nitro() {
       burst(0.8, { type: 'bandpass', f: 500, to: 5200, vol: 0.22, q: 0.9 });
