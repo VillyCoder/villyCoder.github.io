@@ -78,6 +78,7 @@ export function makeRacer(def, i) {
     isBurning: false,
     isNitroReady: true, // se apaga al vaciar el depósito, hasta soltar el botón con carga suficiente
     throttle: 0,
+    limiterAt: null, // desde cuándo está el motor contra el corte de encendido
     boostUntil: 0,
     gear: 1,
     shiftCutUntil: 0,

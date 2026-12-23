@@ -239,6 +239,11 @@ export async function createGame(root, onProgress) {
       audio.nitro();
       camera.shake(0.45);
     },
+    limiter(r, e, mine) {
+      if (!mine) return;
+      audio.limiter(CFG.limiterSeconds);
+      effects.spawn('flame', pointAt(r, 0.25), { count: 4, color: [6, 2.4, 0.6], velocity: velocityOf(r) });
+    },
     shift(r, { up }, mine) {
       if (up) effects.spawn('flame', pointAt(r, 0.25), { count: 3, color: [6, 2.4, 0.6], velocity: velocityOf(r) });
       if (mine) audio.shift(up);
@@ -346,6 +351,7 @@ export async function createGame(root, onProgress) {
   /* ---------- Bucle ---------- */
   const revsOf = r => clamp(rules.rpm(r.gear, r.speed / (CFG.maxSpeed * r.stats.speed), CFG), 0, 1.05);
   /** El rival que más se oye: a cuántos metros va, a qué lado y si se acerca. */
+  let heard = null; // sigue sonando el mismo hasta que otro está claramente más cerca
   function nearestRival() {
     const { player, racers } = sim;
     let nearest = null;
@@ -353,8 +359,9 @@ export async function createGame(root, onProgress) {
       if (r === player) continue;
       const along = track.gap(r.z, player.z);
       const distance = Math.hypot(along, r.x - player.x);
-      if (distance < (nearest?.distance ?? 60)) nearest = { id: r.id, car: r.car, distance, side: clamp((r.x - player.x) / 5, -1, 1), rpm: revsOf(r), throttle: r.throttle, closing: (player.speed - r.speed) * Math.sign(along) };
+      if (distance * (r.id === heard ? 0.6 : 1) < (nearest ? nearest.distance * (nearest.id === heard ? 0.6 : 1) : 60)) nearest = { id: r.id, car: r.car, distance, side: clamp((r.x - player.x) / 5, -1, 1), rpm: revsOf(r), throttle: r.throttle, closing: (player.speed - r.speed) * Math.sign(along) };
     }
+    heard = nearest?.id ?? null;
     return nearest;
   }
   function updateAudio() {

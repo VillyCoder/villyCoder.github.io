@@ -2,7 +2,7 @@
 // Motores, petardazos y gomas son grabaciones reales (ver herramientas/sonidos.mjs): bucles a varias vueltas, con carga y en
 // retención, que se funden entre sí y se aceleran para seguir al motor. Lo demás se sintetiza aquí.
 // Las capas continuas cambian con setTargetAtTime para evitar clics.
-import { POPS, SAMPLES } from './samples.js';
+import { CLICK, POPS, SAMPLES } from './samples.js';
 import { clamp } from './util.js';
 
 const LOOPS_URL = new URL('../../assets/juego/sonidos.mp3', import.meta.url);
@@ -24,6 +24,7 @@ export function makeAudio() {
   let musicBus = null;
   let noise = null; // ruido blanco compartido
   let recording = null; // sonidos.mp3 ya descodificado
+  let lag = 0; // s que este navegador retrasa el principio del MP3
   let layers = null; // ruidos continuos: viento, nitro, lluvia…
   let motor = null; // el del jugador
   let rivalMotor = null; // el del rival más cercano
@@ -42,8 +43,12 @@ export function makeAudio() {
     compressor.threshold.value = -16;
     compressor.knee.value = 12;
     compressor.ratio.value = 4;
-    const master = makeGain(0.6);
-    master.connect(compressor).connect(ac.destination);
+    compressor.attack.value = 0.012; // deja pasar el golpe de cada petardazo
+    const master = makeGain(0.42);
+    // redondea los picos de los petardazos en vez de recortarlos
+    const softClip = ac.createWaveShaper();
+    softClip.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(((i - 512) / 512) * 1.6) / Math.tanh(1.6));
+    master.connect(compressor).connect(softClip).connect(ac.destination);
     sfxBus = makeGain(0);
     sfxBus.connect(master);
     musicBus = makeGain(0);
@@ -60,15 +65,20 @@ export function makeAudio() {
       const response = await fetch(LOOPS_URL);
       if (!response.ok) throw new Error(`Sonidos: ${response.status}`);
       recording = await ac.decodeAudioData(await response.arrayBuffer());
+      const head = recording.getChannelData(0).subarray(0, recording.sampleRate * 0.18);
+      lag = head.reduce((best, v, i) => (Math.abs(v) > Math.abs(head[best]) ? i : best), 0) / recording.sampleRate - CLICK;
+      const begin = ac.currentTime + 0.05; // todos a la vez: los bucles del motor van al compás
       const play = (name, destination) => {
-        const { start, length } = SAMPLES[name];
+        const { length, revs } = SAMPLES[name];
+        const start = SAMPLES[name].start + lag;
         const source = ac.createBufferSource();
         source.buffer = recording;
         source.loop = true;
+        if (revs) source.playbackRate.value = IDLE_REVS / revs;
         [source.loopStart, source.loopEnd] = [start, start + length];
         const volume = makeGain(0);
         source.connect(volume).connect(destination);
-        source.start(0, start);
+        source.start(begin, start);
         return { source, volume };
       };
       motor = makeMotor(play, sfxBus);
@@ -139,10 +149,11 @@ export function makeAudio() {
     const shaper = ac.createWaveShaper();
     const exhaust = makeFilter('lowpass', 2000, 0.6);
     const volume = makeGain(0);
+    const ignition = makeGain(1); // baja de golpe en cada corte de encendido y tras cada petardazo
     // el micrófono del escape hunde los medios, y son lo único que da un altavoz pequeño
     const presence = makeFilter('peaking', 750, 0.6);
     presence.gain.value = 8;
-    mixer.connect(bass).connect(shaper).connect(presence).connect(exhaust).connect(volume).connect(destination);
+    mixer.connect(bass).connect(shaper).connect(presence).connect(exhaust).connect(volume).connect(ignition).connect(destination);
     // traqueteo: el volumen late una vez por vuelta, como con colectores desiguales
     const beat = makeOscillator('sine');
     const beatDepth = makeGain(0);
@@ -167,19 +178,25 @@ export function makeAudio() {
         const next = at.findIndex(v => v > revs);
         const upper = next < 0 ? names.length - 1 : Math.max(1, next);
         const t = clamp((revs - at[upper - 1]) / (at[upper] - at[upper - 1]), 0, 1);
-        for (const [name, part] of [[names[upper - 1], Math.cos((t * Math.PI) / 2)], [names[upper], Math.sin((t * Math.PI) / 2)]]) {
+        for (const [name, part] of [[names[upper - 1], (1 - t) ** 0.8], [names[upper], t ** 0.8]]) {
           levels[name] = (levels[name] ?? 0) + part * share;
         }
       }
       for (const [name, { source, volume: gain }] of Object.entries(loops)) {
-        glide(source.playbackRate, clamp((revs * doppler) / SAMPLES[name].revs, 0.3, 3), inertia);
+        glide(source.playbackRate, clamp((revs * doppler) / SAMPLES[name].revs, 0.05, 8), inertia);
         glide(gain.gain, levels[name] ?? 0, 0.035);
       }
       glide(beat.frequency, revs, 0.025);
       glide(exhaust.frequency, (700 + throttle * 1900 + rpm * 2000) * brightness, 0.05);
       glide(volume.gain, loudness * (0.42 + 0.58 * throttle), 0.04);
     }
-    return { set };
+    /** Hueco breve en el sonido del motor, a los `delay` segundos. */
+    function cut(depth, delay, seconds) {
+      const at = ac.currentTime + delay;
+      ignition.gain.setTargetAtTime(1 - depth, at, 0.004);
+      ignition.gain.setTargetAtTime(1, at + seconds, 0.012);
+    }
+    return { set, cut };
   }
 
   function buildLayers() {
@@ -205,7 +222,7 @@ export function makeAudio() {
     if (!ac || !sfxOn) return;
     const on = active ? 1 : 0;
     pressure += (throttle * rpm - pressure) * (throttle > 0.5 ? 0.035 : 0.3);
-    motor?.set({ car, rpm, throttle: isCut ? 0.35 : throttle, isShifting: isCut, loudness: on * 0.85, brightness: 1 + nitro * 0.4 });
+    motor?.set({ car, rpm, throttle: isCut ? 0.6 : throttle, isShifting: isCut, loudness: on * 0.8, brightness: 1 + nitro * 0.4 });
     if (rivalMotor) {
       const near = rival ? 1 / (1 + (rival.distance / 9) ** 2) : 0;
       const doppler = rival ? 343 / (343 - clamp(rival.closing, -60, 60)) : 1;
@@ -220,13 +237,13 @@ export function makeAudio() {
       glide(scrub.source.playbackRate, 0.9 + speed * 0.25, 0.1);
     }
     glide(layers.turbo.filter.frequency, 2600 + pressure * 5200, 0.06);
-    glide(layers.turbo.volume.gain, on * VOICES[car].turbo * pressure * pressure * 0.16, 0.05);
+    glide(layers.turbo.volume.gain, on * VOICES[car].turbo * pressure * pressure * 0.03, 0.05);
     glide(layers.scrape.volume.gain, on * scrape * (0.1 + speed) * 0.5, 0.03);
-    glide(layers.wind.volume.gain, on * speed * speed * 0.1, 0.12);
+    glide(layers.wind.volume.gain, on * speed * speed * 0.015, 0.12);
     glide(layers.wind.filter.frequency, 300 + speed * 900, 0.15);
-    glide(layers.nitro.volume.gain, on * nitro * 0.13, 0.06);
-    glide(layers.rain.volume.gain, on * (isInside ? 0 : rain) * 0.03, 0.3);
-    glide(layers.echo.gain, isInside ? 0.5 : 0.07, 0.2); // en la calle también rebota algo en las fachadas
+    glide(layers.nitro.volume.gain, on * nitro * 0.09, 0.06);
+    glide(layers.rain.volume.gain, on * (isInside ? 0 : rain) * 0.01, 0.3);
+    glide(layers.echo.gain, isInside ? 0.4 : 0, 0.2);
     if (on && VOICES[car].turbo && wasPulling && !throttle && pressure > 0.45) blowOff(pressure * VOICES[car].turbo);
     if (on && wasPulling && !throttle && rpm > 0.5) crackle(rpm);
     wasPulling = throttle > 0.5;
@@ -248,17 +265,18 @@ export function makeAudio() {
     body.gain.value = 9;
     source
       .connect(body)
-      .connect(makeFilter('lowpass', 1600 + volume * 2400 + Math.random() * 1200, 0.5))
+      .connect(makeFilter('lowpass', 2200 + Math.min(volume, 2) * 2400 + Math.random() * 1200, 0.5))
       .connect(makeGain(volume))
       .connect(sfxBus);
-    source.start(ac.currentTime + delay, start, length);
+    source.start(ac.currentTime + delay, start + lag, length);
+    if (volume > 0.5) motor.cut(0.5, delay, 0.05); // el estallido tapa al motor
   }
   /** Al soltar gas: una traca corta e irregular que se va apagando. */
   function crackle(rpm) {
     const count = 2 + Math.floor(Math.random() * 5 * rpm);
     let delay = 0.06 + Math.random() * 0.06;
     for (let i = 0; i < count; i++) {
-      pop(rpm * (i ? 0.35 + Math.random() * 0.8 : 1.4) * 0.88 ** i, delay);
+      pop(rpm * (i ? 0.6 + Math.random() * 1.4 : 2.2) * 0.88 ** i, delay);
       delay += 0.045 + Math.random() ** 2 * 0.2;
     }
   }
@@ -298,11 +316,19 @@ export function makeAudio() {
   }
 
   const fx = {
+    /** Contra el corte: el encendido va y viene y cada hueco suelta un petardazo. */
+    limiter(seconds) {
+      if (!motor || !sfxOn) return;
+      for (let delay = 0; delay < seconds - 0.03; delay += 0.055) {
+        motor.cut(0.75, delay, 0.024);
+        pop(1.3 + Math.random() * 0.8, delay + 0.012);
+      }
+    },
     shift(up) {
       burst(0.06, { f: 190, vol: 0.16 }); // el tirón de la transmisión
-      if (!up) return pop(0.3, 0.05);
-      pop(1.1 + Math.random() * 0.5, 0.03);
-      if (Math.random() < 0.45) pop(0.4 + Math.random() * 0.3, 0.1 + Math.random() * 0.06);
+      if (!up) return pop(0.5, 0.05);
+      pop(3, 0.02);
+      if (Math.random() < 0.6) pop(1 + Math.random() * 0.8, 0.09 + Math.random() * 0.05);
     },
     nitro() {
       burst(0.8, { type: 'bandpass', f: 500, to: 5200, vol: 0.22, q: 0.9 });

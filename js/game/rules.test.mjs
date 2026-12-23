@@ -187,6 +187,26 @@ test('muro: no se atraviesa, frena según el golpe y avisa', () => {
   assert.ok(hard.speed < soft.speed && soft.speed < 50);
 });
 
+test('cambio: antes de subir aguanta contra el corte sin perder velocidad, y al soltar gas no se queda ahí', () => {
+  const sim = onStraight({ speed: 1, gear: 1 });
+  let startedAt = null;
+  let speed = 0;
+  for (let i = 0; i < 600 && sim.player.gear === 1; i++) {
+    speed = sim.player.speed;
+    sim.step(GAS);
+    const isLimiting = sim.events.splice(0).some(e => e.type === 'limiter');
+    if (isLimiting) startedAt = sim.time;
+    if (startedAt) assert.ok(sim.player.speed >= speed);
+  }
+  near(sim.time - startedAt, CFG.limiterSeconds, 0.03);
+  assert.equal(sim.player.limiterAt, null);
+  const lifted = onStraight({ speed: CFG.maxSpeed * CFG.gearTop[1] * 1.01, gear: 2 });
+  hold(lifted, 0.1);
+  assert.notEqual(lifted.player.limiterAt, null);
+  hold(lifted, 0.1, { gas: false });
+  assert.equal(lifted.player.limiterAt, null);
+});
+
 test('muro: ir pegado con acelerador y nitro frena a un tercio, corta el nitro y deja último', () => {
   const sim = onStraight({ speed: CFG.maxSpeed, gear: CFG.gearTop.length, nitro: 1, x: 7 });
   hold(sim, 3, { steer: 1, nitro: true });

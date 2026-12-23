@@ -137,6 +137,64 @@ function makeLoop(x, period, fadeSeconds) {
   return { loop, score: bestScore };
 }
 
+/** Lee una onda circular entre dos muestras. */
+const wrapped = (x, p) => {
+  const i = Math.floor(p);
+  const at = k => x[((k % x.length) + x.length) % x.length];
+  return at(i) + (at(i + 1) - at(i)) * (p - i);
+};
+const TURNS = 2; // vueltas de cigüeñal en un ciclo de cuatro tiempos: lo que tarda en repetirse el sonido
+const POINTS = 512; // muestras de un ciclo dibujado
+/** Ciclo medio de un bucle, sin los agudos: sirve para ver en qué momento del giro empieza. */
+function meanCycle(x, cycles) {
+  const period = x.length / cycles;
+  const mean = Array.from({ length: POINTS }, (_, i) => {
+    let sum = 0;
+    for (let c = 0; c < cycles; c++) sum += wrapped(x, (c + i / POINTS) * period);
+    return sum / cycles;
+  });
+  return mean.map((_, i) => {
+    let sum = 0;
+    for (let k = -12; k <= 12; k++) sum += mean[(i + k + POINTS) % POINTS];
+    return sum;
+  });
+}
+/**
+ * Bucle de motor: un número entero de ciclos, con el siseo rebajado (cada ciclo se promedia con sus vecinos: el motor
+ * se repite, el ruido no), el volumen parejo y empezando en el mismo punto del giro que `reference`. Así los bucles
+ * se funden sin pisarse y no se nota dónde vuelven a empezar.
+ */
+function engineLoop(x, revs, reference) {
+  const { loop, score } = makeLoop(x, TURNS / revs, 0.07);
+  const cycles = Math.round((loop.length / RATE) * (revs / TURNS));
+  const period = loop.length / cycles;
+  const clean = loop.map((v, i) => {
+    let [sum, weight] = [0, 0];
+    for (let k = -4; k <= 4; k++) {
+      sum += (5 - Math.abs(k)) * wrapped(loop, i + k * period);
+      weight += 5 - Math.abs(k);
+    }
+    return 0.8 * (sum / weight) + 0.2 * v;
+  });
+  // volumen parejo: se divide por la energía de dos ciclos alrededor
+  const half = Math.round(period);
+  const energy = new Float64Array(clean.length);
+  let sum = 0;
+  for (let k = -half; k < half; k++) sum += wrapped(clean, k) ** 2;
+  for (let i = 0; i < clean.length; i++) {
+    energy[i] = Math.sqrt(sum / (2 * half));
+    sum += wrapped(clean, i + half) ** 2 - wrapped(clean, i - half) ** 2;
+  }
+  const even = clean.map((v, i) => v / energy[i]);
+  let shift = 0;
+  if (reference) {
+    const [own, other] = [meanCycle(even, cycles), meanCycle(reference.loop, reference.cycles)];
+    const match = by => own.reduce((total, _, i) => total + own[(i + by) % POINTS] * other[i], 0);
+    for (let by = 1; by < POINTS; by++) if (match(by) > match(shift)) shift = by;
+  }
+  return { loop: even.map((_, i) => wrapped(even, i + (shift / POINTS) * period)), cycles, score, revs: Number(((cycles * TURNS * RATE) / loop.length).toFixed(4)), rms: 0.2 };
+}
+
 /** Nivel medio por tercios de octava. */
 function envelope(x) {
   const size = 32768;
@@ -174,25 +232,29 @@ function level(x, rms) {
 }
 
 /* ---------- Los bucles ---------- */
-const steady = (id, revs) => makeLoop(readWav(id), 2 / revs, 0.07);
-const swept = (id, from, to, revs, low, high) => makeLoop(freeze(slice(readWav(id), from, to), revs, low, high), 2 / revs, 0.07);
-const [low, high] = [steady(162509, 43), steady(162512, 103.5)];
-const middle = swept(162499, 2.1, 3.35, 73, 55, 105);
-middle.loop = matchTone(middle.loop, low.loop, high.loop);
+const swept = (id, from, to, revs, low, high) => freeze(slice(readWav(id), from, to), revs, low, high);
+const high = engineLoop(readWav(162512), 103.5);
+const lowTake = readWav(162509);
+const middle = engineLoop(matchTone(swept(162499, 2.1, 3.35, 73, 55, 105), makeLoop(lowTake, TURNS / 43, 0.07).loop, high.loop), 73, high);
+const low = engineLoop(lowTake, 43, middle);
 const LOOPS = {
-  idle: { ...steady(162506, 21.5), revs: 21.5, rms: 0.2 },
-  low: { ...low, revs: 43, rms: 0.2 },
-  middle: { ...middle, revs: 73, rms: 0.2 },
-  high: { ...high, revs: 103.5, rms: 0.2 },
-  coastLow: { ...swept(162504, 5.7, 7.2, 68, 55, 85), revs: 68, rms: 0.2 },
-  coastHigh: { ...swept(162504, 0.35, 1.7, 103, 85, 118), revs: 103, rms: 0.2 },
+  idle: engineLoop(readWav(162506), 21.5, low),
+  low,
+  middle,
+  high,
+  coastLow: engineLoop(swept(162504, 5.7, 7.2, 68, 55, 85), 68, middle),
+  coastHigh: engineLoop(swept(162504, 0.35, 1.7, 103, 85, 118), 103, high),
   squeal: { ...makeLoop(slice(readWav(76804), 8.3, 9.75), 0.02, 0.3), rms: 0.2 },
   scrub: { ...makeLoop(slice(readWav(71738), 11.05, 12.05), 0.02, 0.25), rms: 0.2 },
 };
 
-const pieces = [];
+// un chasquido en CLICK: cada navegador descodifica el MP3 con su propio retraso, y así el juego puede medirlo
+const [LEAD, CLICK] = [0.2, 0.05];
+const lead = new Float32Array(LEAD * RATE);
+lead[CLICK * RATE] = 0.9;
+const pieces = [lead];
 const places = {};
-let clock = 0;
+let clock = LEAD;
 for (const [name, { loop, revs, score, rms }] of Object.entries(LOOPS)) {
   const guard = Math.round(GUARD * RATE);
   const even = level(loop, rms);
@@ -222,7 +284,8 @@ writeFileSync(raw, Buffer.from(samples.buffer));
 execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 's16le', '-ar', RATE, '-ac', 1, '-i', raw, '-b:a', '96k', '-map_metadata', '-1', new URL('../assets/juego/sonidos.mp3', import.meta.url).pathname]);
 rmSync(raw);
 writeFileSync(new URL('../js/game/samples.js', import.meta.url), `// Lo escribe herramientas/sonidos.mjs: dónde está cada bucle dentro de assets/juego/sonidos.mp3, en segundos.
-// \`revs\`: vueltas por segundo del motor en la grabación.
+// \`revs\`: vueltas por segundo del motor en la grabación. CLICK: dónde está el chasquido que marca el principio.
+export const CLICK = ${CLICK};
 export const SAMPLES = {
 ${Object.entries(places).map(([name, p]) => `  ${name}: { ${Object.entries(p).map(([k, v]) => `${k}: ${v}`).join(', ')} },`).join('\n')}
 };

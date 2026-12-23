@@ -39,7 +39,8 @@ export const CFG = {
   gearTop: [0.2, 0.37, 0.54, 0.7, 0.86, 1.0],
   gearAccel: [1.75, 1.4, 1.1, 0.85, 0.66, 0.5], // la caja cambia sola
   shiftUpRpm: 1,          // apura hasta el corte…
-  warnRpm: 0.93,          // …y el cuentavueltas avisa un poco antes
+  warnRpm: 0.93,          // …el cuentavueltas avisa un poco antes…
+  limiterSeconds: 0.32,   // …y se queda un momento a tope, petardeando, sin dejar de empujar
   shiftDownRpm: 0.62,     // baja si las vueltas caen de aquí (respecto al tope de la marcha inferior)
   shiftCut: 0.16,         // sin empuje al cambiar
   lugRpm: 0.4,            // por debajo, la marcha larga empuja menos

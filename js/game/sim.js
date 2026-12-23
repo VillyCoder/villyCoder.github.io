@@ -85,9 +85,19 @@ export function createSim(track, { playerDef, level = 'normal', hasTraffic = fal
   function engineThrust(r, topSpeed) {
     const fraction = r.speed / topSpeed;
     const before = r.gear;
-    r.gear = rules.autoGear(before, fraction, CFG);
+    const wanted = rules.autoGear(before, fraction, CFG);
+    // antes de subir, el motor aguanta un instante contra el corte
+    if (wanted <= before || !r.throttle) r.limiterAt = null;
+    else if (r.limiterAt === null) {
+      r.limiterAt = sim.time;
+      emit('limiter', r);
+    }
+    r.gear = wanted > before && r.throttle && sim.time - r.limiterAt < CFG.limiterSeconds ? before : wanted;
     if (r.gear !== before) emit('shift', r, { up: r.gear > before });
-    if (r.gear > before) r.shiftCutUntil = sim.time + CFG.shiftCut;
+    if (r.gear > before) {
+      r.shiftCutUntil = sim.time + CFG.shiftCut;
+      r.limiterAt = null;
+    }
     return sim.time < r.shiftCutUntil ? 0 : rules.gearThrust(r.gear, Math.min(fraction, 1), CFG);
   }
 
@@ -109,10 +119,10 @@ export function createSim(track, { playerDef, level = 'normal', hasTraffic = fal
     updateNitro(r, input, dt);
     const isBoosting = r.isBurning || (sim.time < r.boostUntil && input.gas);
     const topSpeed = CFG.maxSpeed * r.stats.speed * r.pace * rubberBand(r);
-    const thrust = engineThrust(r, topSpeed);
     const maxSpeed = topSpeed * (isBoosting ? CFG.nitroFactor : 1);
     r.isBraking = input.brake || (r.finished && r.speed > 30);
     r.throttle = (input.gas || input.nitro) && !r.isBraking && !input.handbrake ? 1 : 0;
+    const thrust = engineThrust(r, topSpeed);
     if (r.isBraking) r.speed -= CFG.brake * dt;
     else if (input.handbrake) r.speed -= CFG.handbrakeDrag * dt;
     else if (!r.throttle) r.speed -= CFG.engineBrake * (1 + (r.speed / topSpeed) * (r.speed / topSpeed)) * dt;

@@ -57,11 +57,14 @@ export function makeHud(canvas) {
     const [start, end] = [Math.PI * 0.75, Math.PI * 2.1];
     const at = t => lerp(start, end, t);
     const topSpeed = CFG.maxSpeed * player.stats.speed;
-    const rpm = clamp(rules.rpm(player.gear, player.speed / topSpeed, CFG), 0, 1.05) / 1.1;
+    const isLimiting = player.limiterAt !== null;
+    // contra el corte, la aguja rebota
+    const bounce = isLimiting ? 0.035 * Math.abs(Math.sin(now * 50)) : 0;
+    const rpm = (clamp(rules.rpm(player.gear, player.speed / topSpeed, CFG), 0, isLimiting ? 1 : 1.05) - bounce) / 1.1;
     const isRedline = rpm > 0.84;
     // aviso de cambio: el rojo parpadea justo antes de que entre la siguiente marcha
-    const isWarning = player.gear < CFG.gearTop.length && player.throttle > 0 && rpm * 1.1 > CFG.warnRpm;
-    const red = isWarning && Math.floor(now * 22) % 2 ? '#ffd9de' : '#ff2a48';
+    const isWarning = player.gear < CFG.gearTop.length && player.throttle > 0 && (isLimiting || rpm * 1.1 > CFG.warnRpm);
+    const red = isWarning && Math.floor(now * 26) % 2 ? '#ffd9de' : '#ff2a48';
     const shade = ctx.createRadialGradient(x, y, r * 0.2, x, y, r * 1.25);
     shade.addColorStop(0, 'rgba(6,7,14,.72)');
     shade.addColorStop(0.8, 'rgba(6,7,14,.5)');
