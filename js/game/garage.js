@@ -39,7 +39,7 @@ const SECTIONS = [
   ['car', 'Coche', group('Elige coche', plates('car', CARS.map(c => [c.id, c.name, c.desc])))],
   ['map', 'Circuito', group('Elige circuito', MAP_IDS.map(mapCard), 'opts--maps')],
   ['race', 'Carrera', group('Modo', plates('mode', [['carrera', 'Contra las IA', 'Dos vueltas, cinco rivales'], ['crono', 'Contrarreloj', 'Tú, tu fantasma y el récord']]))
-    + group('Rivales', plates('level', [['facil', 'Tranquilos'], ['normal', 'Rápidos'], ['dificil', 'Sin piedad']]), 'opts--level')
+    + group('Dificultad', plates('level', [['facil', 'Fácil'], ['normal', 'Normal'], ['insano', 'Insano']]), 'opts--level')
     + group('Tráfico', plates('traffic', [['si', 'Con tráfico', 'Taxis, furgonetas y autobuses'], ['no', 'Calles vacías']]), 'opts--traffic')],
   ['color', 'Pintura', group('Color de la carrocería', swatches('color', PAINTS))],
   ['vinyl', 'Vinilos', group('Vinilo', plates('vinyl', VINYLS.map(v => [v, v])))],

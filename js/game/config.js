@@ -67,11 +67,14 @@ export const CFG = {
   draftBoost: 1.1,
   draftMinSpeed: 0.5,     // hace falta ir rápido
 
-  // Rivales: velocidad respecto a la del jugador según la dificultad, del más lento al más rápido
-  levels: { facil: [0.82, 0.885], normal: [0.905, 0.968], dificil: [0.955, 1.006] },
-  rubberGap: 160,         // metros de ventaja o retraso a los que la ayuda es máxima
-  rubberAhead: 0.05,
-  rubberBehind: 0.05,
+  // Rivales según la dificultad. pace: velocidad respecto a la del jugador, del más lento al más rápido;
+  // waits y chases: parte de la punta que pierden si van por delante de él y que ganan si van por detrás
+  levels: {
+    facil: { pace: [0.68, 0.8], waits: 0.4, chases: 0.03 },
+    normal: { pace: [0.8, 0.89], waits: 0.3, chases: 0.07 },
+    insano: { pace: [0.955, 1.006], waits: 0.05, chases: 0.05 },
+  },
+  rubberGap: 160,         // metros de ventaja o retraso a los que ese ajuste es máximo
 
   // Choques
   carLength: 4.4,

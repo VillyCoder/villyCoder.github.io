@@ -252,21 +252,24 @@ test('tráfico: circula, no se para en seco y frena a quien le da por detrás', 
   assert.ok(sim.player.speed < 40 && v.speed > v.cruise);
 });
 
-test('rivales: usan el nitro y ganan casi siempre a un piloto torpe en nivel normal', () => {
-  let wins = 0;
-  for (const id of MAP_IDS) {
-    const sim = createSim(TRACKS[id], { seed: 11, hasTraffic: true });
-    sim.player.auto = true;
-    sim.player.precision = 0.3;
-    const burned = new Set();
-    while (!rules.isRaceOver(sim.player, sim.time, CFG)) {
-      sim.step();
-      for (const e of sim.events.splice(0)) if (e.type === 'nitro') burned.add(e.racer.id);
+test('dificultad: a un piloto torpe no le ganan en fácil y casi siempre en insano, y los rivales usan el nitro', () => {
+  const wins = { facil: 0, normal: 0, insano: 0 }; // carreras que gana un rival
+  for (const level of Object.keys(wins)) {
+    for (const id of MAP_IDS) {
+      const sim = createSim(TRACKS[id], { level, seed: 11, hasTraffic: true });
+      sim.player.auto = true;
+      sim.player.precision = 0.3;
+      const burned = new Set();
+      while (!rules.isRaceOver(sim.player, sim.time, CFG)) {
+        sim.step();
+        for (const e of sim.events.splice(0)) if (e.type === 'nitro') burned.add(e.racer.id);
+      }
+      assert.equal(burned.size, RACERS.length, `${id} ${level}`);
+      if (sim.standings()[0] !== sim.player) wins[level]++;
     }
-    assert.equal(burned.size, RACERS.length, id);
-    if (sim.standings()[0] !== sim.player) wins++;
   }
-  assert.ok(wins >= 4, `${wins} de ${MAP_IDS.length}`);
+  assert.equal(wins.facil, 0);
+  assert.ok(wins.normal < wins.insano && wins.insano >= 4, JSON.stringify(wins));
 });
 
 test('vueltas: cuenta cada paso por meta y se queda con el tiempo de la última', () => {

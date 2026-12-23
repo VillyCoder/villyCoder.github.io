@@ -20,6 +20,7 @@ const DRIFT_REWARD_SCORE = 60; // puntos a partir de los que un derrape se celeb
 export function createSim(track, { playerDef, level = 'normal', hasTraffic = false, solo = false, seed = 1 } = {}) {
   const rng = seededRandom(seed);
   const speeds = (track.speeds ??= speedProfile(track));
+  const rivals = CFG.levels[level];
   const here = {};
   const sim = {
     track,
@@ -41,7 +42,7 @@ export function createSim(track, { playerDef, level = 'normal', hasTraffic = fal
     const place = solo ? 0 : START_GRID.indexOf(def.id);
     const x = (place % 2 ? 1 : -1) * track.halfWidth * 0.42 * (solo ? 0 : 1);
     const z = track.length - 8 - place * 6;
-    const [slowest, fastest] = CFG.levels[level];
+    const [slowest, fastest] = rivals.pace;
     return {
       ...rules.makeRacer(def, i),
       stats: CARS.find(c => c.id === def.car),
@@ -79,7 +80,7 @@ export function createSim(track, { playerDef, level = 'normal', hasTraffic = fal
     const { player } = sim;
     if (r === player || player.finished) return 1;
     const lead = clamp((progress(r) - progress(player)) / CFG.rubberGap, -1, 1);
-    return 1 - lead * (lead > 0 ? CFG.rubberAhead : CFG.rubberBehind);
+    return 1 - lead * (lead > 0 ? rivals.waits : rivals.chases);
   }
   /** Empuje de la marcha engranada, después de cambiar si toca. */
   function engineThrust(r, topSpeed) {
