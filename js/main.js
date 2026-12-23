@@ -207,7 +207,7 @@ async function openGame() {
   gameButton.textContent = 'Cargando…';
   try {
     const { createGame } = await import('./game/game.js');
-    await createGame($('#game'));
+    await createGame($('#game'), share => isGameRequested && (gameButton.textContent = `Cargando… ${Math.round(share * 100)} %`));
   } catch (error) {
     isGameRequested = false;
     gameButton.disabled = false;

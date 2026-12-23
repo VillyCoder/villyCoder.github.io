@@ -173,21 +173,6 @@ export function makeMesh() {
     );
     surface(grid, color, material, options);
   }
-  const cylinder = (m, bottom, top, h, sides, color, material) =>
-    lathe(m, [[0, h], [top, h], [bottom, 0]], sides, color, material);
-  /** Bola achatable con ruido para copas de árbol y rocas. */
-  function blob(m, radius, color, material, { rings = 4, sides = 7, rough = 0, random = Math.random } = {}) {
-    const grid = Array.from({ length: rings + 1 }, (_, i) => {
-      const polar = (i / rings) * Math.PI;
-      const row = Array.from({ length: sides }, (_, j) => {
-        const angle = ((j + (i % 2) / 2) / sides) * Math.PI * 2;
-        const r = radius * (1 + (random() - 0.5) * rough);
-        return transform(m, [Math.sin(polar) * Math.cos(angle) * r, Math.cos(polar) * r, Math.sin(polar) * Math.sin(angle) * r]);
-      });
-      return [...row, row[0]];
-    });
-    surface(grid, color, material, { crease: -1 });
-  }
 
   /** Datos para la GPU, agrupados en trozos del mundo con su esfera envolvente. */
   function build() {
@@ -232,5 +217,5 @@ export function makeMesh() {
     return { buffer, chunks, count };
   }
 
-  return { triangle, quad, box, surface, smoothFaces, lathe, cylinder, blob, build, get size() { return corners.length; } };
+  return { triangle, quad, box, surface, smoothFaces, lathe, build, get size() { return corners.length; } };
 }

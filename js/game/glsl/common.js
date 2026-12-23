@@ -1,5 +1,5 @@
 // Trozos de GLSL que comparten los sombreadores: ruido, cielo, niebla, luces y materiales físicos.
-// Las constantes en mayúsculas (CARS, LIGHTS, LAYERS…) las pone engine.js según el equipo.
+// Las constantes en mayúsculas (CARS, LIGHTS…) las pone engine.js según el equipo.
 export const HEAD = `#version 300 es
 precision highp float;
 precision highp int;
@@ -164,7 +164,7 @@ vec3 carLight(Surface s, vec3 f0, vec3 diffuse, inout float shade) {
         float nl = max(dot(s.n, l), 0.);
         float power = 1300. * smoothstep(0., 2., reach) / (9. + reach * reach) * smoothstep(90., 45., reach);
         if (i == 0) power *= beamShadow(s.p, s.n);
-        if (uSelf >= 0) power = min(power, 3.5); // un coche pegado detrás no quema la pintura del de delante
+        if (uSelf >= 0) power = min(power, 1.2); // un coche pegado detrás no quema la pintura del de delante
         sum += vec3(1., .96, .88) * beam * power * (diffuse * .3183 * (nl * .8 + .2) + specular(s, l, f0, .02) * nl);
       }
     }

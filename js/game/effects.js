@@ -37,7 +37,7 @@ export function makeEffects({ density = 1 } = {}) {
       if (kind === 'smoke') {
         emit(p.map(v => v + spread(0.16)), {
           v: [...jitter(1).map((v, axis) => (axis === 1 ? 0.6 + Math.random() * 0.8 : v * 0.3))],
-          life: 0.9 + Math.random() * 0.8, size: 0.3, grow: 2.3, color: tint, alpha: 0.2, shape: SHAPES.smoke, drag: 1.4,
+          life: 0.9 + Math.random() * 0.8, size: 0.3, grow: 2, color: tint, alpha: 0.12, shape: SHAPES.smoke, drag: 1.4,
         });
       } else if (kind === 'spray') {
         emit(p.map(v => v + spread(0.12)), {
@@ -128,7 +128,7 @@ export function makeEffects({ density = 1 } = {}) {
     const slide = r.air > 0 ? 0 : clamp((Math.abs(r.slip) - 0.12) / 0.4, 0, 1);
     const led = linear(look.led);
     const isFast = r.speed > 14;
-    const tint = lamp.map((v, i) => 0.025 + Math.min(v, 2.5) * 0.05 + led[i] * 0.05);
+    const tint = lamp.map((v, i) => 0.014 + Math.min(v, 2) * 0.022 + led[i] * 0.03);
     wheels.forEach(({ p, side }, i) => {
       const isRear = i > 1;
       const strength = Math.max(isRear ? slide : slide * 0.5, r.isBraking && isFast ? 0.4 : 0);

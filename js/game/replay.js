@@ -87,14 +87,20 @@ export function playReplay(track, { car, gearbox, isPerfect }, inputs) {
 
 /**
  * Vuelve a correr una marca y devuelve su tiempo en segundos, o null si no llega a meta o los datos no valen.
+ * Cada carrera tiene un solo texto posible: con relleno o escrita de otra forma, una copia pasaría por nueva.
  * Es lo que ejecuta GitHub antes de apuntar un récord.
  */
 export function verifyRecord({ map, car, gearbox, isPerfect, replay }) {
   if (typeof map !== 'string' || !Object.hasOwn(MAPS, map) || !CARS.some(c => c.id === car) || !['auto', 'manual'].includes(gearbox)) return null;
   const inputs = decodeReplay(replay);
   if (!inputs) return null;
+  const recorder = makeRecorder();
+  inputs.forEach(recorder.add);
+  if (recorder.encode() !== replay) return null;
   const run = playReplay(buildTrack(MAPS[map]), { car, gearbox, isPerfect: isPerfect === true }, inputs);
-  while (!run.isOver) run.next();
+  let frames = 0;
+  for (; !run.isOver; frames++) run.next();
+  if (frames < inputs.length) return null;
   const { finished, finishTime } = run.sim.player;
   return finished ? Number(finishTime.toFixed(3)) : null;
 }

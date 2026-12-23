@@ -38,7 +38,7 @@ const mapCard = id => radio('map', id, `${mapDrawing(id)}<b>${MAPS[id].name}</b>
 const SECTIONS = [
   ['car', 'Coche', group('Elige coche', plates('car', CARS.map(c => [c.id, c.name, c.desc])))],
   ['map', 'Circuito', group('Elige circuito', MAP_IDS.map(mapCard), 'opts--maps')],
-  ['race', 'Carrera', group('Modo', plates('mode', [['carrera', 'Contra las IAs', 'Dos vueltas, cinco rivales'], ['crono', 'Contrarreloj', 'Tú, tu fantasma y el récord']]))
+  ['race', 'Carrera', group('Modo', plates('mode', [['carrera', 'Contra las IA', 'Dos vueltas, cinco rivales'], ['crono', 'Contrarreloj', 'Tú, tu fantasma y el récord']]))
     + group('Rivales', plates('level', [['facil', 'Tranquilos'], ['normal', 'Rápidos'], ['dificil', 'Sin piedad']]), 'opts--level')
     + group('Cambio', plates('gearbox', [['auto', 'Automático'], ['manual', 'Manual', 'E sube, Q baja']]))],
   ['color', 'Pintura', group('Color de la carrocería', swatches('color', PAINTS))],

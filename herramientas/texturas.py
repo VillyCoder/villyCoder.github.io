@@ -639,33 +639,10 @@ def hierba(t):
     return color, t.difumina(h, 0.0025) * 0.45 + nube * 0.003, 0.72 + 0.12 * suave(0.02, 0, h), 0.42
 
 
-def carbono(t):
-    n = 64  # mechas por lado: 3,9 mm cada una
-    a = t.L / n
-    i, j = np.floor(t.X / a).astype(int), np.floor(t.Y / a).astype(int)
-    u, v = t.X / a - i - 0.5, t.Y / a - j - 0.5
-    k = (i + j) % 4
-    arriba = k < 2  # la mecha vertical pasa por encima de dos y por debajo de dos
-    # Avance a lo largo del tramo visto (-1 a 1) y a lo ancho de la mecha.
-    largo_v = np.where(k == 0, v - 0.5, v + 0.5)
-    largo_h = np.where(k == 2, u - 0.5, u + 0.5)
-    largo, ancho = np.where(arriba, largo_v, largo_h), np.where(arriba, u, v)
-    mecha = np.where(arriba, i, j + n)
-    lomo = np.sqrt(np.clip(1 - (ancho * 1.9) ** 2, 0, 1)) * 0.00010 + (1 - largo ** 2) * 0.00022
-    hv, hh_ = t.ruido(0.002, 0.0006, 0.2, (1, 30)), t.ruido(0.002, 0.0006, 0.2, (30, 1))
-    hilo = np.where(arriba, hv, hh_)
-    h = lomo + hilo * 0.0000045 + t.ruido(0.05, 0.008, 1.3) * 0.00004
-    hueco = suave(0.40, 0.5, np.abs(ancho))
-    c = 0.150 + 0.045 * (1 - largo ** 2) + np.where(arriba, -0.012, 0.022) + 0.013 * hilo + t.azar(mecha, -0.010, 0.010)
-    c *= 1 - 0.55 * hueco
-    color = c[..., None] * np.array([.98, 1.0, 1.035], F)
-    return color, h, 0.30 + 0.03 * hilo + 0.12 * hueco, 0.35
-
-
 # Metros que cubre un lado de cada textura.
 MATERIALES = {
     hormigon: 3, ladrillo: 2, piedra: 3, enlucido: 3, azulejo: 1.5, madera: 2, metal_pintado: 2, galvanizado: 2,
-    asfalto: 4, acera: 3, tierra: 4, corteza: 1.5, pizarra: 2, adoquin: 2, hierba: 3, carbono: 0.25,
+    asfalto: 4, acera: 3, tierra: 4, corteza: 1.5, pizarra: 2, adoquin: 2, hierba: 3,
 }
 TOPE_KB = 460
 

@@ -101,6 +101,7 @@ void main() {
   float z = texture(uDepth, gl_FragCoord.xy * uPixel).r * 2. - 1.;
   float behind = 2. * uPlanes.x * uPlanes.y / (uPlanes.y + uPlanes.x - z * (uPlanes.y - uPlanes.x));
   soft *= clamp((behind - 1. / gl_FragCoord.w) * (vShape == 2 ? 20. : 1.4), 0., 1.);
+  if (vShape == 0) soft *= clamp((1. / gl_FragCoord.w - 1.5) * .22, 0., 1.); // el humo pegado a la cámara no vela la pantalla
   fragment = vec4(vColor.rgb * soft, vColor.a * soft);
 }`,
 };
@@ -184,7 +185,7 @@ bool isCar(vec2 uv, int count) {
   for (int i = 0; i < count; i++) {
     vec3 to = p - uCarPlace[i].xyz;
     vec2 ahead = vec2(cos(uCarPlace[i].w), sin(uCarPlace[i].w));
-    if (abs(dot(to.xz, ahead)) < 2.6 && abs(dot(to.xz, vec2(-ahead.y, ahead.x))) < 1.1 && to.y > .035 && to.y < 1.7) return true;
+    if (abs(dot(to.xz, ahead)) < 2.4 && abs(dot(to.xz, vec2(-ahead.y, ahead.x))) < 1.1 && to.y > .035 && to.y < 1.7) return true;
   }
   return false;
 }

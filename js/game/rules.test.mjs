@@ -373,6 +373,8 @@ test('récords: entrada hostil', () => {
     assert.equal(result.records, undefined);
     assert.match(result.message, /^No se apunta: [^$`]+\.$/); // una frase nuestra, sin eco de lo recibido
   }
+  // la misma carrera con relleno detrás de la meta sería una copia disfrazada
+  for (const extra of ['AA', 'AAAA', RUN.replay.slice(-2)]) assert.equal(judge(issueFrom({ ...RUN, replay: RUN.replay + extra }), {}).records, undefined);
   for (const login of [undefined, '', 'a b', '$(id)', '-'.repeat(40), 'bot[bot]']) {
     assert.equal(judge({ ...issue, user: { login } }, {}).records, undefined);
   }

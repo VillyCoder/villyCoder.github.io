@@ -264,7 +264,9 @@ export function makeAudio() {
   }
 
   /** Aplica lo que esté encendido; sin nada encendido, duerme el audio tras el fundido. */
+  let isPaused = false;
   function refresh() {
+    if (isPaused) return; // al reanudar se vuelve a llamar
     glide(sfxBus.gain, sfxOn ? 1 : 0, 0.05);
     glide(musicBus.gain, musicOn ? 1 : 0, 0.3);
     clearInterval(musicTimer);
@@ -300,7 +302,8 @@ export function makeAudio() {
       musicOn = !musicOn;
       refresh();
     },
-    pause(isPaused) {
+    pause(value) {
+      isPaused = value;
       if (!ac) return;
       if (isPaused) {
         clearInterval(musicTimer);

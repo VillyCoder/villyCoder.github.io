@@ -80,7 +80,7 @@ void main() {
     s.rough = .3;
     coat = .8;
   } else if (m == 10) glow = vec3(1., .97, .9) * 22. * uLampPower;
-  else if (m == 11) glow = vec3(1., .03, .015) * (1.3 + uBrake * 9.) * uLampPower;
+  else if (m == 11) glow = vec3(1., .03, .015) * (.25 + 1.5 * pow(facing, 6.)) * (1.3 + uBrake * 9.) * uLampPower; // el centro del piloto arde más que el borde
   else if (m == 12) { s.albedo = vec3(.5, .16, .01); s.rough = .2; }
   else if (m == 13) { vec3 plate = texture(uPlate, vec2(vUv.x, 1. - vUv.y)).rgb; s.albedo = plate * plate * .8; glow = s.albedo * .25; }
   else if (m == 14) { s.albedo = vec3(.02); s.metal = .6; s.rough = .45; }

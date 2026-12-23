@@ -81,10 +81,10 @@ export function makeCamera() {
       around = 2.2 + orbit;
       [distance, lift] = [5.6, 0.95];
     } else if (mode === 'menu') {
-      // plano rasante que rodea al coche muy despacio
+      // plano rasante de tres cuartos que se mece muy despacio delante del coche
       orbit += dt * 0.1;
-      around = Math.sin(orbit) * 1.9 + 1.2;
-      [distance, lift] = [6.6, 1.15];
+      around = Math.sin(orbit) * 0.4 + 2.45;
+      [distance, lift] = [6.4, 0.95];
     } else if (mode === 'garage') {
       orbit += dt * 0.35 * motion;
       for (const key of SHOT_KEYS) shot[key] += (SHOTS[section][key] - shot[key]) * Math.min(1, dt * 3.2);
@@ -111,6 +111,10 @@ export function makeCamera() {
     const ahead = isOrbiting ? 0 : 9;
     const slope = s.slope * Math.cos(around);
     const target = [position[0] + dx * ahead, height + (aimUp ?? (isOrbiting ? 0.62 : view.look)) + slope * ahead * 0.75, position[2] + dz * ahead];
+    if (mode === 'menu' && aspect > 1) { // el coche, a la derecha del rótulo
+      target[0] += dz * 1.7;
+      target[2] -= dx * 1.7;
+    }
     if (mode === 'garage') {
       for (const point of [target, eye]) {
         point[0] += Math.cos(heading) * shot.along;

@@ -15,7 +15,7 @@ import { paintLivery, paintPlate } from './livery.js';
 import { toRgb } from './util.js';
 
 const ASSETS = new URL('../../assets/juego/', import.meta.url);
-const DOWNLOAD_BYTES = 9_000_000; // para la barra de carga; aproximado
+const DOWNLOAD_BYTES = 10_300_000; // para la barra de carga; aproximado
 const [NEAR, FAR] = [0.25, 1100];
 const MAX_CARS = 7; // seis pilotos y el fantasma
 const BLOOM_LEVELS = 6;
@@ -823,5 +823,5 @@ export async function makeEngine(canvas, tier, onProgress = () => {}) {
       distance: w,
     };
   }
-  return { loadTrack, render, project, lampAt: p => stage.lampAt(p), carData: carPack.data, triangles: () => crowd.size };
+  return { loadTrack, render, project, lampAt: p => stage.lampAt(p), carData: carPack.data };
 }

@@ -39,9 +39,9 @@ const KEYS = {
 };
 const TIPS = [
   'Pisa nitro justo antes del verde para una salida perfecta.',
-  'El freno de mano cruza el coche: el derrape llena el nitro.',
+  'Derrapa en las curvas: cruza el coche y llena el nitro.',
   'Pégate a un rival para coger rebufo y sal disparado.',
-  'Rozar la valla no te para, pero te cuesta la carrera.',
+  'Rozar la valla no te para, pero te frena.',
   'En curva cerrada, frena antes y suelta el freno al girar.',
 ];
 const FONTS = 'https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;1,700;1,900&display=swap';
@@ -62,11 +62,12 @@ async function loadFonts() {
 const wait = seconds => new Promise(done => setTimeout(done, seconds * 1000));
 const nextPaint = () => new Promise(done => requestAnimationFrame(() => setTimeout(done)));
 
-/** Monta el juego dentro de `root` y muestra la pantalla de título. */
-export async function createGame(root) {
-  await Promise.all([loadFonts(), loadRecords()]);
-  const poster = root.innerHTML;
+/** Monta el juego dentro de `root` y muestra la pantalla de título. `onProgress` recibe la descarga, de 0 a 1. */
+export async function createGame(root, onProgress) {
+  await Promise.all([Promise.race([loadFonts(), wait(2.5)]), loadRecords()]);
+  const poster = [...root.childNodes];
   root.innerHTML = gameHTML();
+  root.append(...poster); // la portada tapa el menú hasta que responde
   const $ = selector => root.querySelector(selector);
   const canvas = $('[data-scene]');
   const hudCanvas = $('[data-hud]');
@@ -79,11 +80,12 @@ export async function createGame(root) {
 
   let engine;
   try {
-    engine = await makeEngine(canvas, tier, share => root.style.setProperty('--loaded', share.toFixed(3)));
+    engine = await makeEngine(canvas, tier, onProgress);
   } catch (error) {
-    root.innerHTML = poster;
+    root.replaceChildren(...poster);
     throw error;
   }
+  for (const node of poster) node.remove();
   const camera = makeCamera();
   const effects = makeEffects({ density: isTouch ? 0.5 : 1 });
   const hud = makeHud(hudCanvas);
@@ -354,11 +356,20 @@ export async function createGame(root) {
   /** Baja la resolución si la tarjeta gráfica no llega. */
   let quality = 1;
   let slowFrames = 0;
+  let sinceChange = { frames: 0, seconds: 0 }; // desde el último cambio de resolución
+  let firstAverage = 0; // s por fotograma antes de bajar nada
+  let isCapped = false; // la pantalla va a menos de 60 Hz: bajar la resolución no ayuda
   function adaptQuality(frameSeconds) {
-    if (frameSeconds > 0.2) return; // un parón suelto (cambio de pestaña) no cuenta
+    if (isCapped || frameSeconds > 0.2) return; // un parón suelto (cambio de pestaña) no cuenta
+    sinceChange.frames++;
+    sinceChange.seconds += frameSeconds;
     slowFrames = Math.max(0, slowFrames + (frameSeconds > 0.0215 ? 1 : -0.35));
     if (slowFrames < 18 || quality <= MIN_QUALITY) return;
-    quality = Math.max(MIN_QUALITY, quality * 0.82);
+    const average = sinceChange.seconds / sinceChange.frames;
+    firstAverage ||= average;
+    isCapped = quality < 0.6 && average > firstAverage * 0.9;
+    quality = isCapped ? 1 : Math.max(MIN_QUALITY, quality * 0.82);
+    sinceChange = { frames: 0, seconds: 0 };
     slowFrames = 0;
     resize();
   }
@@ -386,7 +397,7 @@ export async function createGame(root) {
     const t = mode === 'count' || mode === 'garage' ? 1 : debt / CFG.step;
     const { player } = sim;
     const isMenu = mode === 'title';
-    const focus = isMenu ? sim.standings()[1] : player;
+    const focus = player;
     const shown = mode === 'garage' ? [player] : sim.racers;
     const cars = shown.map(r => describe(r, lookOf(r), t, dt));
     const target = cars.find(c => c.racer === focus);
@@ -396,7 +407,7 @@ export async function createGame(root) {
     const smooth = { ...focus, z: before.z + track.gap(focus.z, before.z) * t };
     for (const key of ['x', 'y', 'yaw', 'slip']) smooth[key] = lerp(before[key], focus[key], t);
     const view = camera.step({ sim, focus: smooth, mode: cameraMode, countdown, aspect: canvas.width / canvas.height, lookBack: input.lookBack, section: garage.section, dt });
-    if (ghost && (mode === 'race' || mode === 'count')) cars.push(describe(ghost.sim.player, ghost.look, t, dt, true));
+    if (ghost && !ghost.isOver && (mode === 'race' || mode === 'count')) cars.push(describe(ghost.sim.player, ghost.look, t, dt, true));
     // ni el propio coche desde el parachoques ni el rival que se mete dentro de la cámara
     const isInTheWay = c => (c === target ? view.isHidden : Math.hypot(...c.position.map((v, i) => v - view.eye[i])) < 3.3);
     effects.step({ cars, map: track.map, eye: view.eye, velocity: target.velocity, time: clock, dt });
@@ -407,7 +418,7 @@ export async function createGame(root) {
       sprites: effects.sprites,
       marks: effects.marks,
       time: clock,
-      lens: { blur: reducedMotion ? 0 : isBurning ? 0.9 : 0.55, aberration: isBurning ? 0.075 : 0.022, nitro: isBurning ? 1 : 0 },
+      lens: { blur: reducedMotion ? 0 : isBurning ? 0.9 : 0.55, aberration: isBurning ? 0.05 : 0, nitro: isBurning ? 1 : 0 },
       tint: [1, 1, 1].map(v => v * (1 - flash)),
       mirrorAt: [target.position[0], target.position[1] + 0.95, target.position[2]],
     });
@@ -458,7 +469,7 @@ export async function createGame(root) {
   }
   function showGarage() {
     paused = false;
-    audio.pause(false);
+    audio.pause(document.hidden);
     reset({ map: GARAGE });
     Object.assign(sim.player, { z: PARKING_SPOT, x: 0, y: 0 });
     mode = 'garage';
@@ -477,7 +488,7 @@ export async function createGame(root) {
       nitroPressedAt = Infinity;
       paused = false;
       releaseControls();
-      audio.pause(false);
+      audio.pause(document.hidden);
       show(null);
     });
   }
@@ -510,7 +521,7 @@ export async function createGame(root) {
     else {
       const order = rules.closeRace(sim.racers, sim.time, track.length, CFG.laps, CFG);
       const position = order.indexOf(player) + 1;
-      $('[data-result-title]').textContent = position === 1 ? 'Has ganado a las IAs' : `${position}.º · gana ${order[0].name}`;
+      $('[data-result-title]').textContent = position === 1 ? 'Has ganado a las IA' : `${position}.º · gana ${order[0].name}`;
       $('[data-table]').replaceChildren(...order.map((r, i) => {
         const time = r.finishTime == null ? 'sin llegar' : (r.estimated ? '~' : '') + formatTime(r.finishTime);
         return resultRow({ name: r.name, color: lookOf(r).led, time, isYou: r === player }, i);
@@ -529,10 +540,11 @@ export async function createGame(root) {
     if (player.finished) rows.push({ name: 'Tú, ahora', color: PINK, time: formatTime(player.finishTime), isYou: true, seconds: player.finishTime });
     $('[data-table]').replaceChildren(...rows.sort((a, b) => a.seconds - b.seconds).map(resultRow));
     const line = $('[data-best-line]');
-    line.textContent = previous ? `Tu mejor marca: ${formatTime(previous.time)}` : 'Tu primera marca aquí';
+    line.textContent = previous ? `Tu mejor marca: ${formatTime(previous.time)}` : '';
     if (!isValid) return;
+    if (!previous) line.textContent = 'Tu primera marca aquí';
     const run = { time: Number(player.finishTime.toFixed(3)), car: setup.car, gearbox: setup.gearbox, isPerfect, replay: recorder.encode() };
-    if (!previous || run.time < previous.time) line.textContent = previous ? `¡Mejoras tu marca en ${(previous.time - run.time).toFixed(2)} s!` : line.textContent;
+    if (previous && run.time < previous.time) line.textContent = `¡Mejoras tu marca en ${(previous.time - run.time).toFixed(2)} s!`;
     saveBestRun(map.id, run);
     const url = submitUrl(map.id, run);
     $('[data-save]').hidden = !url;
@@ -540,10 +552,10 @@ export async function createGame(root) {
   }
 
   function updateSoundButtons() {
-    for (const [action, label, isOn] of [['sound', 'Sonido', audio.sfx], ['music', 'Música', audio.music]]) {
+    for (const [action, label, on, off, isOn] of [['sound', 'Sonido', 'activado', 'apagado', audio.sfx], ['music', 'Música', 'activada', 'apagada', audio.music]]) {
       for (const button of root.querySelectorAll(`[data-act=${action}]`)) {
         button.setAttribute('aria-pressed', isOn);
-        button.textContent = `${label}: ${isOn ? 'sí' : 'no'}`;
+        button.textContent = `${label}: ${isOn ? on : off}`;
       }
     }
   }
@@ -656,7 +668,12 @@ export async function createGame(root) {
   canvas.addEventListener('pointercancel', onTouchEnd);
   canvas.addEventListener('touchmove', e => acceptsInput() && e.preventDefault(), { passive: false });
   // si el sistema recupera la memoria de la gráfica, lo más seguro es volver a la portada del juego
-  canvas.addEventListener('webglcontextlost', () => location.reload());
+  let isContextLost = false;
+  const reloadIfLost = () => isContextLost && visible && !document.hidden && location.reload(); // solo si se está mirando el juego
+  canvas.addEventListener('webglcontextlost', () => {
+    isContextLost = true;
+    reloadIfLost();
+  });
 
   /* ---------- Pausa automática y tamaño ---------- */
   document.addEventListener('visibilitychange', () => {
@@ -664,12 +681,14 @@ export async function createGame(root) {
       setPaused(true);
       audio.pause(true);
     } else if (!paused && visible) audio.pause(false);
+    reloadIfLost();
   });
   new IntersectionObserver(
     ([entry]) => {
       visible = entry.isIntersecting;
       lastFrame = performance.now();
       if (visible) {
+        reloadIfLost();
         if (!paused) audio.pause(false);
         return;
       }

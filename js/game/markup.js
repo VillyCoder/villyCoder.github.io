@@ -2,9 +2,9 @@
 import { garageHTML } from './garage.js';
 
 const audioButtons = (className = 'game__chip') => `
-  <button type="button" class="${className}" data-act="sound" aria-pressed="false">Sonido: no</button>
-  <button type="button" class="${className}" data-act="music" aria-pressed="false">Música: no</button>`;
-/** Entrada de menú: placa inclinada con su número de orden. */
+  <button type="button" class="${className}" data-act="sound" aria-pressed="false">Sonido: apagado</button>
+  <button type="button" class="${className}" data-act="music" aria-pressed="false">Música: apagada</button>`;
+/** Entrada de menú: placa inclinada. */
 const menuItem = (act, label, note = '', isMain = false) => `
   <button type="button" class="menu__item${isMain ? ' menu__item--main' : ''}" data-act="${act}"${isMain ? ' data-focus' : ''}>
     <b>${label}</b>${note && `<small>${note}</small>`}
@@ -34,7 +34,7 @@ export const gameHTML = () => `
     <div class="logo">
       <span class="logo__kanji" aria-hidden="true">夜走</span>
       <h3 class="logo__name">Dev<em>Circuit</em></h3>
-      <p class="logo__tag">VillyCoder contra las IAs</p>
+      <p class="logo__tag">VillyCoder contra las IA</p>
     </div>
     <div class="menu">
       ${menuItem('garage', 'Entrar al garaje', 'Coche, circuito y rivales', true)}
@@ -43,8 +43,8 @@ export const gameHTML = () => `
     </div>
     <div class="game__foot">
       <ul class="game__keys">
-        <li><kbd>←</kbd><kbd>→</kbd> girar</li><li><kbd>↑</kbd> nitro</li><li><kbd>↓</kbd> freno</li><li><kbd>Espacio</kbd> derrapar</li>
-        <li><kbd>C</kbd> cámara</li><li><kbd>V</kbd> mirar atrás</li><li><kbd>E</kbd><kbd>Q</kbd> marchas</li><li><kbd>P</kbd> pausa</li>
+        <li>Acelera solo</li><li><kbd>←</kbd><kbd>→</kbd> girar</li><li><kbd>↑</kbd> nitro</li><li><kbd>↓</kbd> freno</li><li><kbd>Espacio</kbd> derrapar</li>
+        <li><kbd>C</kbd> cámara</li><li><kbd>V</kbd> mirar atrás</li><li><kbd>E</kbd> sube marcha</li><li><kbd>Q</kbd> baja marcha</li><li><kbd>P</kbd> pausa</li>
         <li class="game__keys-touch">Acelera solo. Arrastra a la izquierda para girar y usa los botones de la derecha.</li>
       </ul>
       <div class="game__toggles">${audioButtons()}</div>
@@ -60,6 +60,7 @@ export const gameHTML = () => `
       <small data-load-place></small>
       <b data-load-name></b>
       <p data-load-tip></p>
+      <p class="load__state">Cargando…</p>
     </div>
   </div>
 

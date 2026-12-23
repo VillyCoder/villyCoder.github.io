@@ -6,7 +6,7 @@ import { clamp, formatTime, lerp } from './util.js';
 const FONT = '"Barlow Condensed", "Arial Narrow", sans-serif';
 const FONT_SCALE = 1.22; // es una letra estrecha: a igual cuerpo se lee más pequeña
 const WHITE = '#f4f7ff';
-const DIM = 'rgba(244,247,255,.55)';
+const DIM = 'rgba(244,247,255,.72)';
 const PANEL = 'rgba(6,7,14,.55)';
 const CYAN = '#19e3ff';
 const LIME = '#c8ff2e';
@@ -79,7 +79,6 @@ export function makeHud(canvas) {
       ctx.lineWidth = r * 0.018;
       ctx.strokeStyle = i > 7 ? '#ff4058' : WHITE;
       ctx.stroke();
-      if (i > 2 && i < 7) text(i, x + c * r * 0.66, y + s * r * 0.66 + r * 0.04, r * 0.11, DIM, { align: 'center', slant: 0 }); // el resto caería bajo la velocidad
     }
     ctx.save();
     ctx.shadowColor = isRedline ? '#ff2a48' : CYAN;
@@ -122,6 +121,11 @@ export function makeHud(canvas) {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.lineJoin = 'round';
+    const shade = ctx.createRadialGradient(0, 0, size * 0.3, 0, 0, size * 0.75);
+    shade.addColorStop(0, 'rgba(6,7,14,.6)');
+    shade.addColorStop(1, 'rgba(6,7,14,0)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(-size, -size, size * 2, size * 2);
     for (const [width, color] of [[0.075, 'rgba(6,7,14,.7)'], [0.04, 'rgba(244,247,255,.85)']]) {
       ctx.lineWidth = size * width;
       ctx.strokeStyle = color;
@@ -229,6 +233,7 @@ export function makeHud(canvas) {
     }
     if (player.drifting && Math.abs(player.slip) > 0.2 && player.driftScore > 8) {
       const angle = Math.round((Math.abs(player.slip) * 180) / Math.PI);
+      panel(w / 2 - 84 * u, h * 0.17 - 42 * u, 178 * u, 72 * u);
       text(Math.round(player.driftScore * 10).toLocaleString('es-ES'), w / 2, h * 0.17, 46 * u, WHITE, { align: 'center', glow: AMBER });
       text(`DERRAPE ${angle}°`, w / 2, h * 0.17 + 22 * u, 15 * u, AMBER, { align: 'center' });
     }
