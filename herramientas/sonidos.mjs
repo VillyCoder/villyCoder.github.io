@@ -3,6 +3,7 @@
 // Escribe assets/juego/sonidos.mp3 (todos los bucles seguidos) y js/game/samples.js (dónde está cada uno). Necesita ffmpeg.
 //
 // Motor: Mercedes 190E 2.3-16 en banco de potencia, de Chippy569 (162499, 162504, 162506, 162509, 162512).
+// Petardazos: modusmogulus (797835, escape de un coche con antilag).
 // Gomas: audible-edge (76804, Volvo 740 con freno de mano; 71738, Chrysler LHS en curva).
 import { execFileSync } from 'node:child_process';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -201,6 +202,20 @@ for (const [name, { loop, revs, score, rms }] of Object.entries(LOOPS)) {
   clock += padded.length / RATE;
   console.log(name, `${(even.length / RATE).toFixed(2)} s`, `costura ${score.toFixed(2)}`);
 }
+// petardazos sueltos: el golpe y su cola, del más seco al más largo
+const POPS = [[1.58, 0.14], [5.284, 0.16], [2.183, 0.19], [6.741, 0.15], [1.776, 0.19], [1.225, 0.17]];
+const antilag = readWav(797835);
+const pops = POPS.map(([peak, length]) => {
+  const x = slice(antilag, peak - 0.008, peak - 0.008 + length);
+  const top = x.reduce((max, v) => Math.max(max, Math.abs(v)), 0);
+  const fadeIn = 0.004 * RATE;
+  const fadeOut = 0.6 * x.length;
+  const pop = x.map((v, i) => (v / top) * 0.85 * Math.min(1, i / fadeIn) * Math.min(1, (x.length - i) / fadeOut) ** 2);
+  const start = Number((clock + 0.05).toFixed(5));
+  pieces.push(new Float32Array(0.05 * RATE), pop, new Float32Array(0.05 * RATE));
+  clock += pop.length / RATE + 0.1;
+  return `{ start: ${start}, length: ${(pop.length / RATE).toFixed(3)} }`;
+});
 const samples = Int16Array.from(pieces.flatMap(piece => [...piece]), v => Math.max(-1, Math.min(1, v)) * 32000);
 const raw = join(tmpdir(), 'dev-circuit-sonidos.raw');
 writeFileSync(raw, Buffer.from(samples.buffer));
@@ -211,4 +226,8 @@ writeFileSync(new URL('../js/game/samples.js', import.meta.url), `// Lo escribe 
 export const SAMPLES = {
 ${Object.entries(places).map(([name, p]) => `  ${name}: { ${Object.entries(p).map(([k, v]) => `${k}: ${v}`).join(', ')} },`).join('\n')}
 };
+/** Petardazos del escape, de un solo golpe. */
+export const POPS = [
+${pops.map(p => `  ${p},`).join('\n')}
+];
 `);

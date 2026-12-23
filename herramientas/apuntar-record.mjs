@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { MAPS } from '../js/game/tracks.js';
+import { isPilotName } from '../js/game/record-issue.js';
 import { MAX_REPLAY_LENGTH, verifyRecord } from '../js/game/replay.js';
 import { formatTime } from '../js/game/util.js';
 
@@ -16,8 +17,8 @@ function parseRun(body) {
   if (typeof body !== 'string' || body.length > MAX_BODY) return null;
   const block = body.match(/^```json\r?\n(.+)\r?\n```/m);
   try {
-    const { map, car, isPerfect, replay } = JSON.parse(block[1]);
-    return { map, car, isPerfect: isPerfect === true, replay };
+    const { map, car, isPerfect, replay, name } = JSON.parse(block[1]);
+    return { map, car, isPerfect: isPerfect === true, replay, name };
   } catch {
     return null;
   }
@@ -30,9 +31,11 @@ function parseRun(body) {
  */
 export function judge(issue, records) {
   if (!String(issue?.title).startsWith('[récord]')) return null;
-  const name = issue.user?.login;
-  if (typeof name !== 'string' || !/^[a-z\d-]{1,39}$/i.test(name)) return { message: 'No se apunta: solo valen marcas de cuentas personales de GitHub.' };
   const run = parseRun(issue.body);
+  // el buzón escribe con la cuenta del dueño del repositorio y trae el nombre del piloto dentro; a los demás no se les cree
+  const isFromMailbox = issue.author_association === 'OWNER' && isPilotName(run?.name);
+  const name = isFromMailbox ? run.name : issue.user?.login;
+  if (!isFromMailbox && (typeof name !== 'string' || !/^[a-z\d-]{1,39}$/i.test(name))) return { message: 'No se apunta: solo valen marcas de cuentas personales de GitHub.' };
   if (!run) return { message: 'No se apunta: el bloque de datos falta, está cambiado o es demasiado largo.' };
   const time = verifyRecord(run);
   if (time === null) return { message: 'No se apunta: al repetir la carrera con la versión actual del juego, el coche no llega a meta.' };

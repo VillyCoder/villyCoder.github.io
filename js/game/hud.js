@@ -59,6 +59,9 @@ export function makeHud(canvas) {
     const topSpeed = CFG.maxSpeed * player.stats.speed;
     const rpm = clamp(rules.rpm(player.gear, player.speed / topSpeed, CFG), 0, 1.05) / 1.1;
     const isRedline = rpm > 0.84;
+    // aviso de cambio: el rojo parpadea justo antes de que entre la siguiente marcha
+    const isWarning = player.gear < CFG.gearTop.length && player.throttle > 0 && rpm * 1.1 > CFG.warnRpm;
+    const red = isWarning && Math.floor(now * 22) % 2 ? '#ffd9de' : '#ff2a48';
     const shade = ctx.createRadialGradient(x, y, r * 0.2, x, y, r * 1.25);
     shade.addColorStop(0, 'rgba(6,7,14,.72)');
     shade.addColorStop(0.8, 'rgba(6,7,14,.5)');
@@ -82,8 +85,8 @@ export function makeHud(canvas) {
     }
     ctx.save();
     ctx.shadowColor = isRedline ? '#ff2a48' : CYAN;
-    ctx.shadowBlur = r * 0.12;
-    arc(x, y, r * 0.84, at(0), at(rpm), r * 0.05, isRedline ? '#ff2a48' : CYAN);
+    ctx.shadowBlur = r * (isWarning ? 0.3 : 0.12);
+    arc(x, y, r * 0.84, at(0), at(rpm), r * 0.05, isRedline ? red : CYAN);
     const needle = at(rpm);
     ctx.beginPath();
     ctx.moveTo(x + Math.cos(needle) * r * 0.72, y + Math.sin(needle) * r * 0.72);
@@ -101,7 +104,7 @@ export function makeHud(canvas) {
     ctx.restore();
     text(Math.round(player.speed * CFG.kmh), x + r * 0.34, y + r * 0.18, r * 0.52, WHITE, { align: 'right', glow: player.isBurning ? '#2f8dff' : null });
     text('km/h', x + r * 0.32, y + r * 0.38, r * 0.14, DIM, { align: 'right' });
-    text(player.gear, x + r * 0.62, y + r * 0.18, r * 0.36, isRedline ? '#ff4058' : AMBER, { align: 'center' });
+    text(player.gear, x + r * 0.62, y + r * 0.18, r * 0.36, isRedline ? red : AMBER, { align: 'center' });
     text('NITRO', x + r * 0.5, y + r * 0.92, r * 0.13, player.isBurning && Math.floor(now * 12) % 2 ? WHITE : '#6fb4ff', { align: 'center' });
   }
 

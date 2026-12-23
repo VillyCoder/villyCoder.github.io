@@ -51,17 +51,18 @@ export function createSim(track, { playerDef, level = 'normal', hasTraffic = fal
       x,
       y: track.groundAt(z, x),
       nitro: CFG.nitroStart,
-      pace: def.player ? 1 : lerp(slowest, fastest, def.skill),
+      pace: def.player ? 1 : lerp(slowest, fastest, def.skill) * (track.map.rivals ?? 1),
       auto: !def.player,
     };
   });
   sim.player = sim.racers.find(r => r.player);
   if (hasTraffic && !solo) {
-    const count = Math.floor((track.length - CFG.trafficStart * 2) / CFG.trafficGap);
+    const gap = track.map.trafficGap ?? CFG.trafficGap;
+    const count = Math.floor((track.length - CFG.trafficStart * 2) / gap);
     sim.traffic = Array.from({ length: count }, (_, i) => {
       const kind = TRAFFIC[Math.floor(rng() * TRAFFIC.length)];
-      const lane = (rng() < 0.6 ? -1 : 1) * track.halfWidth * 0.5; // más por la izquierda, como en Japón y en Londres
-      const z = CFG.trafficStart + (i + rng() * 0.6) * CFG.trafficGap;
+      const lane = (rng() < 0.6 ? -1 : 1) * track.halfWidth * 0.62; // más por la izquierda, como en Japón y en Londres
+      const z = CFG.trafficStart + (i + rng() * 0.6) * gap;
       return { ...kind, id: `calle${i}`, lane, x: lane, z, y: track.groundAt(z, lane), yaw: 0, cruise: kind.speed };
     });
   }
@@ -95,7 +96,10 @@ export function createSim(track, { playerDef, level = 'normal', hasTraffic = fal
     const wasBurning = r.isBurning;
     if (!input.nitro) r.isNitroReady = r.nitro >= CFG.nitroMinimum;
     r.isBurning = input.nitro && r.isNitroReady && !r.finished && r.speed > 5 && r.scrape === 0 && !input.brake;
-    if (!r.isBurning) return;
+    if (!r.isBurning) {
+      r.nitro = Math.min(1, r.nitro + CFG.nitroPerSecond * dt);
+      return;
+    }
     r.nitro = Math.max(0, r.nitro - dt / CFG.nitroSeconds);
     if (r.nitro === 0) r.isNitroReady = false;
     if (!wasBurning) emit('nitro', r);
@@ -190,7 +194,8 @@ export function createSim(track, { playerDef, level = 'normal', hasTraffic = fal
     r.yaw = -side * Math.min(0.05, into * 0.25);
     r.slip *= 0.6;
     if (force > 3) {
-      r.speed *= 1 - clamp(force / 42, 0.04, 0.6);
+      // como la energía del golpe: al doble de velocidad contra el muro, cuatro veces más daño
+      r.speed *= 1 - (force * force) / (force * force + CFG.wallHardness * CFG.wallHardness);
       emit('wall', r, { force, side });
       if (r.drifting) {
         r.driftScore = 0; // chocar tira los puntos
@@ -277,20 +282,20 @@ export function createSim(track, { playerDef, level = 'normal', hasTraffic = fal
     const giveA = weightB / (weightA + weightB); // lo que cede cada uno
     const giveB = 1 - giveA;
     const impact = Math.abs(a.speed - b.speed) + Math.abs(sin(a.yaw) * a.speed - sin(b.yaw) * b.speed);
-    if (overlapX < overlapZ * 0.6) {
+    if (overlapX < Math.max(overlapZ * 0.6, CFG.glancing)) {
       const side = dx >= 0 ? 1 : -1;
-      a.x -= side * overlapX * giveA;
-      b.x += side * overlapX * giveB;
-      // el toque lateral desvía a los dos
+      // se separan en unos pocos pasos, no de un salto, y cada uno se desvía según lo que pesa el otro
+      a.x -= side * overlapX * giveA * 0.35;
+      b.x += side * overlapX * giveB * 0.35;
       const [ya, yb] = [a.yaw, b.yaw];
-      a.yaw = lerp(ya, yb, 0.4) - side * 0.012;
-      b.yaw = b.lane === undefined ? lerp(yb, ya, 0.4) + side * 0.012 : 0;
+      a.yaw = lerp(ya, yb, 0.5 * giveA) - side * 0.012;
+      b.yaw = b.lane === undefined ? lerp(yb, ya, 0.5 * giveB) + side * 0.012 : 0;
     } else {
       const [back, front, giveBack] = dz > 0 ? [a, b, giveA] : [b, a, giveB];
       if (back.speed > front.speed) {
         const difference = back.speed - front.speed;
-        back.speed -= difference * 1.2 * giveBack;
-        front.speed += difference * 0.9 * (1 - giveBack);
+        back.speed -= difference * 1.05 * giveBack;
+        front.speed += difference * 1.05 * (1 - giveBack);
       } else back.speed = Math.max(0, back.speed - 0.15);
     }
     if (impact > 2 && sim.time > (a.bumpAt ?? 0)) {

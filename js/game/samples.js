@@ -10,3 +10,12 @@ export const SAMPLES = {
   squeal: { start: 12.40805, length: 0.990113 },
   scrub: { start: 13.69816, length: 0.75 },
 };
+/** Petardazos del escape, de un solo golpe. */
+export const POPS = [
+  { start: 14.64816, length: 0.140 },
+  { start: 14.88816, length: 0.160 },
+  { start: 15.14816, length: 0.190 },
+  { start: 15.43816, length: 0.150 },
+  { start: 15.68816, length: 0.190 },
+  { start: 15.97816, length: 0.170 },
+];

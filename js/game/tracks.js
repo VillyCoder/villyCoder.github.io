@@ -10,9 +10,10 @@ const DRAWINGS = {
     name: 'Distrito Neón',
     desc: 'Callejones, lluvia y esquinas de 90 grados',
     place: 'Inspirado en Shibuya',
+    rivals: 1.01, // aquí el jugador saca más partido que ellos
     kanji: '電光街',
     banked: 0, // calles de ciudad, sin peralte
-    halfWidth: 7,
+    halfWidth: 9.5,
     path: [
       [0, 0, 0, 0], [250, 0, 0, 30], [250, 125, 1, 26], [390, 125, 2, 34], [390, 330, 4, 60], [255, 330, 3, 24],
       [255, 232, 2, 24], [118, 232, 1, 26], [118, 350, 0, 34], [-80, 350, 0, 46], [-80, 215, 0, 26], [10, 135, 0, 32],
@@ -33,9 +34,10 @@ const DRAWINGS = {
     name: 'Vuelta al Támesis',
     desc: 'Dos puentes, asfalto mojado y ladrillo viejo',
     place: 'Inspirado en el centro de Londres',
+    rivals: 1.003, // aquí el jugador saca más partido que ellos
     kanji: '霧の都',
     banked: 0, // calles de ciudad, sin peralte
-    halfWidth: 7,
+    halfWidth: 9.5,
     path: [
       [0, 0, 0, 0], [262, 0, 0, 28], [262, 120, 5, 0], [250, 262, 0, 30], [90, 285, 0, 110], [-120, 250, 0, 150], [-292, 270, 0, 32],
       [-280, 120, 5, 0], [-292, -40, 0, 60], [-262, -170, 0, 26], [-120, -190, 0, 90], [-52, -150, 0, 30], [-60, 0, 0, 26],
@@ -58,7 +60,7 @@ const DRAWINGS = {
     desc: 'Autopista elevada con cruce en ocho y túnel',
     place: 'Trazado inspirado en Suzuka',
     kanji: '環状線',
-    halfWidth: 7.5,
+    halfWidth: 10,
     path: [
       [0, 0, 11, 0], [330, 0, 10, 75], [372, 150, 9, 52], [272, 172, 9, 40], [215, 108, 9, 40], [150, 165, 9, 40], [88, 112, 9, 40],
       [5, 130, 9, 55], [-28, 238, 9, 40], [-98, 250, 9, 34], [-160, 110, 9, 90], [-232, -62, 9, 24], [-320, 5, 10, 70],
@@ -81,8 +83,9 @@ const DRAWINGS = {
     name: 'Paso Kurogane',
     desc: 'Puerto de montaña con horquillas y niebla',
     place: 'Inspirado en el monte Haruna',
+    rivals: 1.01, // aquí el jugador saca más partido que ellos
     kanji: '黒鉄峠',
-    halfWidth: 5.6,
+    halfWidth: 7.8,
     path: [
       [0, 0, 0, 0], [190, 0, 4, 60], [300, 60, 10, 50], [290, 170, 17, 17], [150, 130, 24, 17], [130, 210, 29, 17],
       [285, 240, 36, 30], [300, 330, 42, 40], [200, 385, 47, 17], [160, 290, 52, 17], [60, 300, 55, 40], [20, 390, 52, 40],
@@ -105,9 +108,11 @@ const DRAWINGS = {
     name: 'Muelle 13',
     desc: 'Horquilla, túnel y chicane entre grúas',
     place: 'Trazado inspirado en Mónaco',
+    trafficGap: 95, // el doble de tráfico que en los demás
+    rivals: 1.012, // aquí el jugador saca más partido que ellos
     kanji: '十三埠頭',
     banked: 0, // muelle llano, sin peralte
-    halfWidth: 7,
+    halfWidth: 9.5,
     path: [
       [0, 0, 0, 0], [250, 0, 0, 24], [318, 140, 7, 60], [410, 158, 9, 30], [440, 262, 7, 22], [340, 290, 5, 17], [372, 392, 2, 24],
       [290, 440, 0, 40], [150, 420, 0, 150], [62, 352, 0, 24], [8, 372, 0, 24], [-52, 318, 0, 34], [-62, 214, 0, 34], [-128, 176, 0, 30], [-140, 96, 0, 26],

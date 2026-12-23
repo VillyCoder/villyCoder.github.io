@@ -76,10 +76,15 @@ export const gameHTML = () => `
     <h3 class="game__title" data-result-title></h3>
     <ol class="game__table" data-table></ol>
     <p class="game__best" data-best-line></p>
-    <p class="game__save" data-save hidden>
-      <a class="menu__item menu__item--main" target="_blank" rel="noopener" data-save-link><b>Guardar en GitHub</b></a>
-      <small>Se abre GitHub con tu marca ya escrita: un mensaje público con tu usuario. Al enviarlo, se repite tu carrera para comprobar el tiempo y se apunta en la tabla.</small>
-    </p>
+    <form class="game__save" data-save hidden>
+      <label for="pilot">Tu nombre en el ranking</label>
+      <div class="game__save-row">
+        <input id="pilot" name="pilot" required minlength="2" maxlength="16" pattern="[\\p{L}\\p{N}][\\p{L}\\p{N} _\\-]*[\\p{L}\\p{N}_\\-]" title="De 2 a 16 letras, cifras, espacios o guiones" autocomplete="nickname" enterkeyhint="done" spellcheck="false">
+        <button class="menu__item menu__item--main" data-save-button><b>Guardar</b></button>
+      </div>
+      <small data-save-note role="status"></small>
+      <a target="_blank" rel="noopener" data-save-link hidden>Publicarla para todos con tu cuenta de GitHub</a>
+    </form>
     <div class="menu menu--row">
       ${menuItem('race', 'Otra vez', '', true)}
       ${menuItem('garage', 'Garaje')}

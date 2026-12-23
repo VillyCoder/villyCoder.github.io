@@ -1,8 +1,8 @@
 // Sonido del juego con WebAudio. Todo apagado por defecto; se crea al primer toque del usuario.
-// Motores y gomas son grabaciones reales (ver herramientas/sonidos.mjs): bucles a varias vueltas, con carga y en
+// Motores, petardazos y gomas son grabaciones reales (ver herramientas/sonidos.mjs): bucles a varias vueltas, con carga y en
 // retención, que se funden entre sí y se aceleran para seguir al motor. Lo demás se sintetiza aquí.
 // Las capas continuas cambian con setTargetAtTime para evitar clics.
-import { SAMPLES } from './samples.js';
+import { POPS, SAMPLES } from './samples.js';
 import { clamp } from './util.js';
 
 const LOOPS_URL = new URL('../../assets/juego/sonidos.mp3', import.meta.url);
@@ -23,6 +23,7 @@ export function makeAudio() {
   let sfxBus = null;
   let musicBus = null;
   let noise = null; // ruido blanco compartido
+  let recording = null; // sonidos.mp3 ya descodificado
   let layers = null; // ruidos continuos: viento, nitro, lluvia…
   let motor = null; // el del jugador
   let rivalMotor = null; // el del rival más cercano
@@ -58,7 +59,7 @@ export function makeAudio() {
     try {
       const response = await fetch(LOOPS_URL);
       if (!response.ok) throw new Error(`Sonidos: ${response.status}`);
-      const recording = await ac.decodeAudioData(await response.arrayBuffer());
+      recording = await ac.decodeAudioData(await response.arrayBuffer());
       const play = (name, destination) => {
         const { start, length } = SAMPLES[name];
         const source = ac.createBufferSource();
@@ -150,7 +151,7 @@ export function makeAudio() {
     let shown = null; // coche cuya voz lleva puesta
 
     /** `rpm` y `throttle` de 0 a 1; `doppler` multiplica el tono. */
-    function set({ car, rpm, throttle, loudness, doppler = 1, brightness = 1 }) {
+    function set({ car, rpm, throttle, loudness, doppler = 1, brightness = 1, isShifting = false }) {
       const voice = VOICES[car];
       if (shown !== car) {
         shown = car;
@@ -159,6 +160,7 @@ export function makeAudio() {
         glide(beatDepth.gain, voice.rumble, 0.05);
       }
       const revs = (IDLE_REVS + rpm * REVS_RANGE) * voice.pitch;
+      const inertia = isShifting ? 0.06 : 0.025; // al cambiar, las vueltas caen: no saltan
       const levels = {};
       for (const [names, share] of [[PULLING, throttle], [COASTING, 1 - throttle]]) {
         const at = names.map(name => SAMPLES[name].revs);
@@ -170,7 +172,7 @@ export function makeAudio() {
         }
       }
       for (const [name, { source, volume: gain }] of Object.entries(loops)) {
-        glide(source.playbackRate, clamp((revs * doppler) / SAMPLES[name].revs, 0.3, 3), 0.025);
+        glide(source.playbackRate, clamp((revs * doppler) / SAMPLES[name].revs, 0.3, 3), inertia);
         glide(gain.gain, levels[name] ?? 0, 0.035);
       }
       glide(beat.frequency, revs, 0.025);
@@ -203,7 +205,7 @@ export function makeAudio() {
     if (!ac || !sfxOn) return;
     const on = active ? 1 : 0;
     pressure += (throttle * rpm - pressure) * (throttle > 0.5 ? 0.035 : 0.3);
-    motor?.set({ car, rpm, throttle: isCut ? 0 : throttle, loudness: on * (isCut ? 0.5 : 0.85), brightness: 1 + nitro * 0.4 });
+    motor?.set({ car, rpm, throttle: isCut ? 0.35 : throttle, isShifting: isCut, loudness: on * 0.85, brightness: 1 + nitro * 0.4 });
     if (rivalMotor) {
       const near = rival ? 1 / (1 + (rival.distance / 9) ** 2) : 0;
       const doppler = rival ? 343 / (343 - clamp(rival.closing, -60, 60)) : 1;
@@ -226,20 +228,38 @@ export function makeAudio() {
     glide(layers.rain.volume.gain, on * (isInside ? 0 : rain) * 0.03, 0.3);
     glide(layers.echo.gain, isInside ? 0.5 : 0.07, 0.2); // en la calle también rebota algo en las fachadas
     if (on && VOICES[car].turbo && wasPulling && !throttle && pressure > 0.45) blowOff(pressure * VOICES[car].turbo);
-    if (on && wasPulling && !throttle && rpm > 0.6) backfire(2 + Math.floor(Math.random() * 3));
+    if (on && wasPulling && !throttle && rpm > 0.5) crackle(rpm);
     wasPulling = throttle > 0.5;
   }
   let wasPulling = false;
   /** Descarga del turbo al soltar: un soplido que tartamudea. */
   function blowOff(strength) {
-    for (let i = 0; i < 6; i++) burst(0.05, { type: 'bandpass', f: 3200 - i * 260, vol: 0.2 * strength * 0.8 ** i, q: 1.4, delay: i * 0.042 });
+    for (let i = 0; i < 6; i++) burst(0.05, { type: 'bandpass', f: 3200 - i * 260, vol: 0.13 * strength * 0.8 ** i, q: 1.4, delay: i * 0.042 });
   }
-  /** Petardeo del escape: gasolina sin quemar. */
-  function backfire(count) {
-    let delay = 0.05;
+  /** Un petardazo del escape. Nunca suena dos veces igual: cambian la toma, el tono, el brillo y la fuerza. */
+  function pop(volume, delay = 0) {
+    if (!recording || !sfxOn) return;
+    const { start, length } = POPS[Math.floor(Math.random() * POPS.length)];
+    const rate = 0.7 + Math.random() * 0.4;
+    const source = ac.createBufferSource();
+    source.buffer = recording;
+    source.playbackRate.value = rate;
+    const body = makeFilter('lowshelf', 220); // el pecho del golpe, que el micrófono no recogió
+    body.gain.value = 9;
+    source
+      .connect(body)
+      .connect(makeFilter('lowpass', 1600 + volume * 2400 + Math.random() * 1200, 0.5))
+      .connect(makeGain(volume))
+      .connect(sfxBus);
+    source.start(ac.currentTime + delay, start, length);
+  }
+  /** Al soltar gas: una traca corta e irregular que se va apagando. */
+  function crackle(rpm) {
+    const count = 2 + Math.floor(Math.random() * 5 * rpm);
+    let delay = 0.06 + Math.random() * 0.06;
     for (let i = 0; i < count; i++) {
-      burst(0.07, { f: 1500, to: 180, vol: 0.4 * (0.5 + Math.random() * 0.5), q: 0.8, delay });
-      delay += 0.05 + Math.random() * 0.11;
+      pop(rpm * (i ? 0.35 + Math.random() * 0.8 : 1.4) * 0.88 ** i, delay);
+      delay += 0.045 + Math.random() ** 2 * 0.2;
     }
   }
 
@@ -279,8 +299,10 @@ export function makeAudio() {
 
   const fx = {
     shift(up) {
-      burst(0.035, { f: 420, vol: 0.12 }); // el golpe de la palanca
-      if (up && Math.random() < 0.5) backfire(1);
+      burst(0.06, { f: 190, vol: 0.16 }); // el tirón de la transmisión
+      if (!up) return pop(0.3, 0.05);
+      pop(1.1 + Math.random() * 0.5, 0.03);
+      if (Math.random() < 0.45) pop(0.4 + Math.random() * 0.3, 0.1 + Math.random() * 0.06);
     },
     nitro() {
       burst(0.8, { type: 'bandpass', f: 500, to: 5200, vol: 0.22, q: 0.9 });
@@ -293,6 +315,7 @@ export function makeAudio() {
       burst(0.09, { type: 'highpass', f: 1400, vol: 0.3 * force }); // el golpe seco
       burst(0.4, { f: 1300, to: 130, vol: 0.5 * force });
       tone(82, 0.22, { type: 'sine', vol: 0.34 * force, to: 34 });
+      if (force < 0.35) return; // un roce no dobla chapa ni rompe cristales
       // la chapa: parciales que no casan entre sí
       for (const [f, length] of [[412, 0.3], [687, 0.24], [1130, 0.18], [1874, 0.13], [2960, 0.09]]) tone(f * (0.94 + Math.random() * 0.12), length, { type: 'triangle', vol: 0.05 * force });
       for (let i = 0; i < 4; i++) burst(0.04, { type: 'bandpass', f: 2500 + Math.random() * 3000, vol: 0.1 * force, q: 4, delay: 0.08 + Math.random() * 0.3 }); // cristales y trozos

@@ -8,7 +8,7 @@ import { clamp } from './util.js';
 const BRAKING = 27; // m/s² con los que cuenta al calcular dónde frenar
 const DRIFT_GAIN = 1.3; // cuánto más cierra una curva derrapando que con agarre
 const DECISION_SECONDS = 0.15;
-const LANES = 9;
+const LANES = 13;
 
 /** Velocidad a la que se puede pasar por cada muestra, frenando a tiempo para la siguiente curva. */
 export function speedProfile(track) {
@@ -50,7 +50,7 @@ function chooseLane(r, sim, ideal) {
       const closing = r.speed - other.speed;
       if (gap > -4.8 && gap < 7) cost += near(2.7) * 7;
       else if (gap > 0 && gap < 12 + closing * 2.2 && closing > 0.4) cost += near(2.5) * 5;
-      else if (gap > 8 && gap < CFG.draftMax && closing < 0.6) cost -= near(2) * 1.4; // rebufo
+      else if (gap > 8 && gap < CFG.draftMax && closing < 0.6) cost -= near(2) * 3; // rebufo
       // los menos finos cierran la puerta al que viene por detrás
       else if (gap < -5 && gap > -16 && closing < 0) cost -= near(2) * (1 - (r.precision ?? 1)) * 2.5;
     }
@@ -105,9 +105,12 @@ export function makeDriver(sim, speeds, rng) {
 
     const limit = speeds[Math.floor(track.wrap(r.z) / track.step) % speeds.length] * (0.92 + 0.08 * precision) * Math.min(1, r.pace + 0.05);
     const isStraight = Math.abs(middle) < 0.006 && Math.abs(track.nearest(r.z + r.speed).curve) < 0.008;
-    // con alguien a tiro ataca en cuanto prende; solo, guarda el nitro para las rectas largas
-    const isAttacking = sim.racers.some(o => o !== r && track.gap(o.z, r.z) > 3 && track.gap(o.z, r.z) < 45);
-    if (isStraight && r.isNitroReady && r.nitro > (isAttacking ? CFG.nitroMinimum : 0.45)) brain.isBurning = true;
+    // ataca al de delante y se defiende del que se le echa encima en cuanto el nitro prende; solo, lo guarda para salir de las curvas
+    const isFighting = sim.racers.some(o => {
+      const gap = track.gap(o.z, r.z);
+      return o !== r && ((gap > 3 && gap < 45) || (gap < -3 && gap > -16 && o.speed > r.speed));
+    });
+    if (isStraight && r.isNitroReady && r.nitro > (isFighting ? CFG.nitroMinimum : r.speed < CFG.maxSpeed * 0.8 ? 0.35 : 0.6)) brain.isBurning = true;
     if (Math.abs(middle) > 0.012 || r.speed > limit || !r.isNitroReady) brain.isBurning = false;
     return { steer, handbrake, gas: r.speed < limit, brake: r.speed > limit + 1.5, nitro: brain.isBurning };
   };

@@ -12,6 +12,7 @@ import { submitUrl } from './records.js';
 import { seededRandom } from './util.js';
 import * as dmath from './dmath.js';
 import { judge } from '../../herramientas/apuntar-record.mjs';
+import mailbox from '../../herramientas/buzon/buzon.mjs';
 
 const GAS = { steer: 0, gas: true, brake: false, handbrake: false, nitro: false };
 const TRACKS = Object.fromEntries(MAP_IDS.map(id => [id, buildTrack(MAPS[id])]));
@@ -104,11 +105,11 @@ test('nitro: supera la punta, se agota y no vuelve hasta soltar el botón y gana
   assert.equal(events.filter(e => e.type === 'nitro').length, 1);
   near(sim.player.speed, CFG.maxSpeed * CFG.nitroFactor, 0.1);
   near(sim.player.nitro, 1 - 2 / CFG.nitroSeconds, 0.01);
-  hold(sim, CFG.nitroSeconds, { nitro: true });
-  assert.equal(sim.player.nitro, 0);
+  hold(sim, 1, { nitro: true });
+  near(sim.player.nitro, 0, 0.01);
   hold(sim, 4, { nitro: true });
   near(sim.player.speed, CFG.maxSpeed, 0.1);
-  assert.equal(sim.player.nitro, 0); // no se rellena solo
+  near(sim.player.nitro, 4 * CFG.nitroPerSecond, 0.01); // se rellena solo, pero despacio
   sim.player.nitro = 1;
   hold(sim, 0.1, { nitro: true });
   assert.equal(sim.player.isBurning, false); // sin soltar el botón no prende
@@ -188,7 +189,7 @@ test('muro: no se atraviesa, frena según el golpe y avisa', () => {
 
 test('muro: ir pegado con acelerador y nitro frena a un tercio, corta el nitro y deja último', () => {
   const sim = onStraight({ speed: CFG.maxSpeed, gear: CFG.gearTop.length, nitro: 1, x: 7 });
-  hold(sim, 2, { steer: 1, nitro: true });
+  hold(sim, 3, { steer: 1, nitro: true });
   assert.equal(sim.player.isBurning, false);
   assert.ok(sim.player.speed < CFG.maxSpeed * (CFG.wallSpeed + 0.03), `${sim.player.speed}`);
   for (const id of MAP_IDS) {
@@ -199,6 +200,21 @@ test('muro: ir pegado con acelerador y nitro frena a un tercio, corta el nitro y
     }
     assert.equal(race.standings().at(-1), race.player, id);
   }
+});
+
+test('muro: cuanto más fuerte el golpe, más velocidad se pierde; un roce apenas se nota', () => {
+  const lost = yaw => {
+    const sim = onStraight({ speed: 50, gear: 6, x: 5.6 });
+    sim.player.yaw = yaw;
+    for (let i = 0; i < 60; i++) {
+      const before = sim.player.speed;
+      sim.step(GAS);
+      if (sim.events.splice(0).some(e => e.type === 'wall')) return 1 - sim.player.speed / before;
+    }
+    return 0;
+  };
+  const [soft, medium, hard] = [0.12, 0.35, 0.9].map(lost);
+  assert.ok(soft < 0.05 && medium > soft && hard > medium * 2 && hard < 0.65, `${soft} ${medium} ${hard}`);
 });
 
 test('tráfico: circula, no se para en seco y frena a quien le da por detrás', () => {
@@ -371,6 +387,38 @@ test('récords: apunta la marca con el tiempo de la repetición, no con el decla
   const { map, time, ...rest } = RUN;
   issue.body = issue.body.replace('{"map"', '{"time":1,"name":"otro","map"');
   assert.deepEqual(judge(issue, {}).records, { [map]: [{ name: 'piloto-1', time, ...rest, date: issue.created_at }] });
+});
+
+test('récords: el nombre del piloto solo se cree si lo trae el buzón', async () => {
+  const { map, time, ...rest } = RUN;
+  let sent;
+  const github = globalThis.fetch;
+  globalThis.fetch = async (url, options) => ((sent = { url, ...JSON.parse(options.body), key: options.headers.authorization }), new Response('{}', { status: 201 }));
+  const post = (body, { origin = 'https://villycoder.github.io', method = 'POST', isFree = true } = {}) =>
+    mailbox.fetch(new Request('https://buzon.test', { method, headers: { origin }, body: method === 'POST' ? body : undefined }), { GITHUB_TOKEN: 'prueba', LIMIT: { limit: async () => ({ success: isFree }) } });
+  try {
+    const good = JSON.stringify({ ...RUN, name: 'Lucía 7', extra: 'x' });
+    assert.equal((await post(good)).status, 201);
+    assert.equal(sent.key, 'Bearer prueba');
+    const issue = { title: sent.title, body: sent.body, user: { login: 'VillyCoder' }, created_at: '2026-01-02T03:04:05Z' };
+    assert.deepEqual(judge({ ...issue, author_association: 'OWNER' }, {}).records, { [map]: [{ name: 'Lucía 7', time, ...rest, date: issue.created_at }] });
+    assert.equal(judge({ ...issue, user: { login: 'otro' }, author_association: 'NONE' }, {}).records[map][0].name, 'otro');
+
+    sent = null;
+    assert.equal((await post(good, { origin: 'https://otra.web' })).status, 403);
+    assert.equal((await post(good, { method: 'GET' })).status, 405);
+    assert.equal((await post(good, { method: 'OPTIONS' })).status, 204);
+    assert.equal((await post(good, { isFree: false })).status, 429);
+    const names = ['', 'a', ' ana', 'ana ', 'x'.repeat(17), '<b>ana</b>', '@ana', 'a\nb', null, 7, ['ana']];
+    for (const bad of [...names.map(name => ({ ...RUN, name })), { ...RUN, name: 'Ana', map: 'constructor' }, { ...RUN, name: 'Ana', replay: '```' }, { ...RUN, name: 'Ana', car: 'a\n' }, null]) {
+      assert.equal((await post(JSON.stringify(bad))).status, 400, JSON.stringify(bad)?.slice(0, 60));
+    }
+    assert.equal((await post('{')).status, 400);
+    assert.equal((await post('x'.repeat(50_000))).status, 400);
+    assert.equal(sent, null);
+  } finally {
+    globalThis.fetch = github;
+  }
 });
 
 test('récords: diez por circuito, ordenados y uno por persona, sin tocar los demás ni la tabla recibida', () => {

@@ -38,18 +38,20 @@ export const CFG = {
   // Caja de cambios: tope de cada marcha (fracción de la velocidad máxima) y empuje
   gearTop: [0.2, 0.37, 0.54, 0.7, 0.86, 1.0],
   gearAccel: [1.75, 1.4, 1.1, 0.85, 0.66, 0.5], // la caja cambia sola
-  shiftUpRpm: 0.96,
+  shiftUpRpm: 1,          // apura hasta el corte…
+  warnRpm: 0.93,          // …y el cuentavueltas avisa un poco antes
   shiftDownRpm: 0.62,     // baja si las vueltas caen de aquí (respecto al tope de la marcha inferior)
   shiftCut: 0.16,         // sin empuje al cambiar
   lugRpm: 0.4,            // por debajo, la marcha larga empuja menos
   idleRpm: 0.14,
 
-  // Nitro: no se rellena solo, hay que ganarlo derrapando o a rebufo
+  // Nitro: se rellena despacio solo y bastante más rápido derrapando
   nitroStart: 0.4,
   nitroSeconds: 3,        // lo que dura el depósito lleno
   nitroMinimum: 0.2,      // con menos no prende, y al vaciarse hay que soltar el botón
   nitroFactor: 1.16,
   nitroAccel: 12,
+  nitroPerSecond: 0.022,  // de vacío a lleno en 45 s
   nitroFromDrift: 0.11,   // por segundo yendo cruzado del todo
   nitroFromDraft: 0.03,
   startWindow: 0.45,      // salida perfecta: pisar el acelerador en este margen antes del verde
@@ -65,7 +67,7 @@ export const CFG = {
   draftMinSpeed: 0.5,     // hace falta ir rápido
 
   // Rivales: velocidad respecto a la del jugador según la dificultad, del más lento al más rápido
-  levels: { facil: [0.8, 0.87], normal: [0.89, 0.955], dificil: [0.965, 1.02] },
+  levels: { facil: [0.82, 0.885], normal: [0.905, 0.968], dificil: [0.955, 1.006] },
   rubberGap: 160,         // metros de ventaja o retraso a los que la ayuda es máxima
   rubberAhead: 0.05,
   rubberBehind: 0.05,
@@ -73,8 +75,10 @@ export const CFG = {
   // Choques
   carLength: 4.4,
   carWidth: 1.86,
-  wallDrag: 38,           // m/s² que se pierden rozando el muro…
-  wallSpeed: 0.34,        // …hasta quedar en esta parte de la velocidad punta
+  wallDrag: 24,           // m/s² que se pierden rozando el muro…
+  wallSpeed: 0.36,        // …hasta quedar en esta parte de la velocidad punta
+  wallHardness: 34,       // m/s contra el muro con los que se pierde la mitad de la velocidad
+  glancing: 0.7,          // m: si las carrocerías se pisan menos que esto, es un roce y no un alcance
 
   // Tráfico: circula en el mismo sentido que la carrera
   trafficGap: 170,        // m de pista por vehículo

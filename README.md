@@ -50,8 +50,25 @@ node --test js/game/rules.test.mjs
 
 ## Récords
 
-Al acabar una contrarreloj, el juego abre un aviso (issue) ya escrito con la repetición de la carrera. La acción
-`record.yml` vuelve a correrla con las mismas reglas y, si el tiempo es real, la apunta en `records.json`. Cambiar la
+Al acabar una contrarreloj, el piloto escribe su nombre y la marca queda en el ranking de su navegador. Para que la
+vean todos viaja como un aviso (issue) con la repetición de la carrera. La acción `record.yml` vuelve a correrla con las
+mismas reglas y, si el tiempo es real, la apunta en `records.json`.
+
+El aviso puede llegar de dos maneras:
+
+- A mano, con la cuenta de GitHub del piloto: es lo que hay mientras `MAILBOX` esté vacío en `js/game/records.js`.
+- Por el buzón (`herramientas/buzon`), un Worker de Cloudflare que lo escribe por él, sin cuenta. Para ponerlo en marcha
+  hace falta un token de GitHub que solo pueda escribir issues en este repositorio:
+
+  ```sh
+  cd herramientas/buzon
+  npx wrangler@4 deploy
+  npx wrangler@4 secret put GITHUB_TOKEN
+  ```
+
+  y copiar en `MAILBOX` la dirección que devuelve el primer comando.
+
+Cambiar la
 física o un circuito deja sin valor las repeticiones antiguas.
 
 ## Modelos y texturas

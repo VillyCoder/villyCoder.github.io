@@ -14,8 +14,8 @@ import { makeHud } from './hud.js';
 import { makeAudio } from './audio.js';
 import { bindGarage, mapDrawing } from './garage.js';
 import { gameHTML } from './markup.js';
-import { bestRun, loadSetup, saveBestRun } from './storage.js';
-import { loadRecords, recordsOf, submitUrl } from './records.js';
+import { bestRun, loadSetup, localTable, pilotName, saveBestRun, saveLocalTime } from './storage.js';
+import { MAILBOX, loadRecords, recordsOf, sendRecord, submitUrl } from './records.js';
 import { decodeReplay, makeRecorder, playReplay, quantizeSteer } from './replay.js';
 import { place, transform } from './mesh.js';
 import { PARKING_SPOT } from './workshop.js';
@@ -39,7 +39,7 @@ const KEYS = {
 };
 const TIPS = [
   'Pisa el acelerador justo antes del verde para una salida perfecta.',
-  'El nitro no se rellena solo: se gana derrapando y a rebufo.',
+  'El nitro se rellena poco a poco; derrapando, mucho más deprisa.',
   'Pégate a un rival para coger rebufo y sal disparado.',
   'Rozar el muro te deja a un tercio de la velocidad y corta el nitro.',
   'En curva cerrada, frena antes y suelta el freno al girar: frenando, el coche gira menos.',
@@ -110,6 +110,7 @@ export async function createGame(root, onProgress) {
   let finishDelay = 0;
   let banner = { text: '', color: WHITE, at: 0, until: 0 };
   let revving = 0.16; // vueltas del motor parado en la salida
+  let unsaved = null; // contrarreloj recién acabada, a la espera de un nombre
   let flash = 0; // fundido desde negro al cambiar de escena
   let paused = false;
   let visible = true; // el juego está en pantalla (no se ha hecho scroll fuera)
@@ -257,10 +258,10 @@ export async function createGame(root, onProgress) {
       audio.reward();
     },
     wall(r, { force, side }, mine) {
-      sparks(r, side, clamp(Math.round(force * 2), 10, 34));
+      sparks(r, side, clamp(Math.round(force * 1.4), 3, 34));
       if (!mine) return;
-      audio.crash(clamp(force / 20, 0.3, 1));
-      camera.shake(clamp(force / 18, 0.3, 1));
+      audio.crash(clamp(force / 30, 0.08, 1));
+      camera.shake(clamp(force / 32, 0.05, 0.9));
     },
     scrape(r, { side }) {
       sparks(r, side, 8);
@@ -277,10 +278,10 @@ export async function createGame(root, onProgress) {
       announce('¡REBUFO!', CYAN, 1);
     },
     bump(r, { other, force }) {
-      sparks(r, Math.sign(other.x - r.x), 10);
+      sparks(r, Math.sign(other.x - r.x), clamp(Math.round(force * 0.8), 2, 20));
       if (r !== sim.player && other !== sim.player) return;
-      audio.crash(clamp(force / 30, 0.2, 0.7));
-      camera.shake(clamp(force / 26, 0.2, 0.7));
+      audio.crash(clamp(force / 38, 0.06, 0.9));
+      camera.shake(clamp(force / 40, 0.04, 0.7));
     },
     lap(r, { lap }, mine) {
       if (!mine) return;
@@ -557,14 +558,11 @@ export async function createGame(root, onProgress) {
     show('result');
   }
   function showTimeTrialResult(player, map) {
-    const records = recordsOf(map.id);
     const previous = bestRun(map.id);
     const title = $('[data-result-title]');
     const isValid = player.finished && !autopilot;
     title.textContent = player.finished ? formatTime(player.finishTime) : 'Fuera de tiempo';
-    const rows = records.slice(0, 5).map(r => ({ name: r.name, color: CYAN, time: formatTime(r.time), isYou: false, seconds: r.time }));
-    if (player.finished) rows.push({ name: 'Tú, ahora', color: PINK, time: formatTime(player.finishTime), isYou: true, seconds: player.finishTime });
-    $('[data-table]').replaceChildren(...rows.sort((a, b) => a.seconds - b.seconds).map(resultRow));
+    showRanking(map.id, player.finished ? { name: 'Tú, ahora', time: player.finishTime } : null);
     const line = $('[data-best-line]');
     line.textContent = previous ? `Tu mejor marca: ${formatTime(previous.time)}` : '';
     if (!isValid) return;
@@ -572,9 +570,41 @@ export async function createGame(root, onProgress) {
     const run = { time: Number(player.finishTime.toFixed(3)), car: setup.car, isPerfect, replay: recorder.encode() };
     if (previous && run.time < previous.time) line.textContent = `¡Mejoras tu marca en ${(previous.time - run.time).toFixed(2)} s!`;
     saveBestRun(map.id, run);
-    const url = submitUrl(map.id, run);
-    $('[data-save]').hidden = !url;
+    unsaved = run;
+    $('[data-save]').hidden = false;
+    $('#pilot').value = pilotName();
+    $('[data-save-button]').disabled = false;
+    $('[data-save-note]').textContent = MAILBOX ? 'El nombre lo verá todo el mundo. Antes de apuntarla, se repite tu carrera para comprobar el tiempo.' : 'Se guarda en este navegador.';
+    const url = MAILBOX ? null : submitUrl(map.id, run);
+    $('[data-save-link]').hidden = !url;
     if (url) $('[data-save-link]').href = url;
+  }
+  /** Los cinco mejores, juntando la tabla pública y la de este navegador, más la carrera de ahora (`mine`). */
+  function showRanking(mapId, mine) {
+    const all = [...recordsOf(mapId), ...localTable(mapId)].filter(r => r.name !== mine?.name).sort((a, b) => a.time - b.time);
+    const rows = all.filter((r, i) => all.findIndex(o => o.name === r.name) === i).slice(0, 5);
+    if (mine) rows.push(mine);
+    rows.sort((a, b) => a.time - b.time);
+    $('[data-table]').replaceChildren(...rows.map((r, i) => resultRow({ name: r.name, color: r === mine ? PINK : CYAN, time: formatTime(r.time), isYou: r === mine }, i)));
+  }
+  async function saveRecord(e) {
+    e.preventDefault();
+    const name = $('#pilot').value.trim();
+    const [run, mapId, note, button] = [unsaved, track.map.id, $('[data-save-note]'), $('[data-save-button]')];
+    saveLocalTime(mapId, name, run.time);
+    showRanking(mapId, { name, time: run.time });
+    button.disabled = true;
+    note.textContent = 'Guardada en este navegador.';
+    if (!MAILBOX) return;
+    note.textContent = 'Enviando…';
+    try {
+      await sendRecord(mapId, run, name);
+      note.textContent = 'Enviada. Saldrá en el ranking de todos en un par de minutos.';
+    } catch (error) {
+      console.warn(error);
+      note.textContent = 'Guardada aquí, pero no ha llegado al ranking de todos. Prueba otra vez.';
+      button.disabled = false;
+    }
   }
 
   function updateSoundButtons() {
@@ -678,6 +708,7 @@ export async function createGame(root, onProgress) {
     });
     for (const type of ['pointerup', 'pointercancel']) button.addEventListener(type, () => (input[control] = false));
   }
+  $('[data-save]').addEventListener('submit', saveRecord);
   root.addEventListener('click', e => {
     const button = e.target.closest('[data-act]');
     if (!button) return;

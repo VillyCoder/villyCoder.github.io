@@ -260,6 +260,12 @@ b { font-weight: 600; }
 .game__best { font: 600 1.125rem var(--race); color: var(--lime); margin: 0; }
 .game__best:empty { display: none; }
 .game__save { display: grid; gap: 8px; margin: 0; justify-items: start; }
+.game__save label { font: italic 700 1.125rem var(--race); color: var(--text); }
+.game__save-row { justify-self: stretch; display: flex; flex-wrap: wrap; gap: 10px; }
+.game__save input { width: min(100%, 260px); min-height: 48px; padding: 0 14px; font: italic 700 1.375rem var(--race); color: var(--text); background: rgba(0,0,0,.6); border: 2px solid rgba(255,255,255,.45); border-radius: 3px; }
+.game__save .menu__item { min-width: 140px; }
+.game__save .menu__item:disabled { opacity: .45; cursor: default; }
+.game__save a { color: var(--lime); font-size: .8125rem; }
 .game__save small { max-width: 52ch; color: #c3c7cf; font-size: .75rem; line-height: 1.5; }
 .game__table { width: min(100%, 520px); font: italic 700 clamp(1.0625rem, 3.6cqh, 1.625rem)/1.1 var(--race); display: grid; gap: 3px; }
 .game__table li { display: grid; grid-template-columns: 6px 1fr auto; gap: 14px; align-items: center; padding: 0 16px 0 0; min-height: 1.7em; background: var(--plate); transform: skewX(-10deg); color: #d9dce2; }
