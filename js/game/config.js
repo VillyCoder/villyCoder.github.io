@@ -33,7 +33,7 @@ export const CFG = {
   driftSteer: 0.3,        // giro que da el volante mientras derrapa (fracción del agarre)
   driftTurn: 1.35,        // giro que da ir cruzado del todo
   driftDrag: 4.2,         // m/s² que se pierden yendo cruzado del todo
-  handbrakeDrag: 10,
+  handbrakeDrag: 4,       // m/s² que quita además el freno de mano
 
   // Caja de cambios: tope de cada marcha (fracción de la velocidad máxima) y empuje
   gearTop: [0.2, 0.37, 0.54, 0.7, 0.86, 1.0],

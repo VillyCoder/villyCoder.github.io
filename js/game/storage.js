@@ -7,7 +7,7 @@ const SETUP_KEY = 'dc-garaje-noche';
 const NAME_KEY = 'dc-piloto';
 const TOP = 10;
 const tableKey = mapId => `dc-marcas3-${mapId}`;
-const bestKey = mapId => `dc-noche3-${mapId}`; // el número cambia con la física: las marcas viejas ya no se pueden repetir
+const bestKey = mapId => `dc-noche4-${mapId}`; // el número cambia con la física: las marcas viejas ya no se pueden repetir
 
 function read(key) {
   try {
