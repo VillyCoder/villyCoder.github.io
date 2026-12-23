@@ -307,9 +307,9 @@ export function makeHud(canvas) {
     text(formatTime(time), right - 8 * u, pad + 22 * u, 25 * u, WHITE, { align: 'right' });
     text(`VUELTA ${clamp(player.lap + 1, 1, CFG.laps)}/${CFG.laps}`, right - 12 * u, pad + 44 * u, 15 * u, DIM, { align: 'right' });
 
-    // con pantalla táctil, los botones ocupan la esquina derecha
+    // con pantalla táctil, los botones ocupan las dos esquinas
     const r = (touch ? 74 : 118) * u;
-    if (touch) drawGauge(player, isTall ? w * 0.36 : w / 2, h - r * 1.1, r, now);
+    if (touch) drawGauge(player, w / 2, h - r * 1.1, r, now);
     else drawGauge(player, w - r * 1.35, h - r * 1.18, r, now);
     const size = (touch ? 92 : 150) * u;
     if (touch) drawMap(sim, ghost, right - size * 0.6, pad + 76 * u + size * 0.5, size);

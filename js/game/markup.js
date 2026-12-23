@@ -18,12 +18,14 @@ export const gameHTML = () => `
     <button type="button" class="game__chip" data-act="view">Cámara</button>
     <button type="button" class="game__chip" data-act="pause">Pausa</button>
   </div>
+  <!-- el derrape, a los dos lados: un pulgar gira y el otro derrapa -->
   <div class="game__pad" hidden>
+    <button type="button" class="game__btn game__btn--drift" data-hold="handbrake" aria-label="Freno de mano para derrapar a la derecha: mantén pulsado">DERRAPE</button>
+    <button type="button" class="game__btn game__btn--drift" data-hold="handbrake" aria-label="Freno de mano para derrapar a la izquierda: mantén pulsado">DERRAPE</button>
+    <button type="button" class="game__btn" data-hold="brake" aria-label="Freno: mantén pulsado">FRENO</button>
     <button type="button" class="game__btn game__btn--nitro" data-hold="nitro" aria-label="Nitro: mantén pulsado">NITRO</button>
-    <button type="button" class="game__btn game__btn--drift" data-hold="handbrake" aria-label="Freno de mano para derrapar: mantén pulsado">DERRAPE</button>
-    <button type="button" class="game__btn game__btn--brake" data-hold="brake" aria-label="Freno: mantén pulsado">FRENO</button>
   </div>
-  <p class="game__hint" hidden>Acelera solo: arrastra el dedo para girar</p>
+  <p class="game__hint" hidden>Toca a la izquierda o a la derecha para girar</p>
 
   <div class="game__screen game__screen--title" data-screen="title">
     <svg width="0" height="0" aria-hidden="true"><filter id="spray"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" result="grain"/><feDisplacementMap in="SourceGraphic" in2="grain" scale="7" result="edge"/><feColorMatrix in="grain" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -7 5"/><feComposite in="edge" operator="in"/></filter></svg>
@@ -41,7 +43,7 @@ export const gameHTML = () => `
       <ul class="game__keys">
         <li><kbd>↑</kbd> acelerar</li><li><kbd>↓</kbd> frenar</li><li><kbd>←</kbd><kbd>→</kbd> girar</li><li><kbd>Mayús</kbd> nitro</li><li><kbd>Espacio</kbd> derrapar</li>
         <li><kbd>C</kbd> cámara</li><li><kbd>V</kbd> mirar atrás</li><li><kbd>P</kbd> pausa</li>
-        <li class="game__keys-touch">El coche acelera solo: arrastra el dedo para girar. A la derecha, nitro, derrape y freno.</li>
+        <li class="game__keys-touch">El coche acelera solo. Mantén pulsado el lado izquierdo o el derecho de la pantalla para girar.</li>
       </ul>
       <div class="game__toggles">${audioButtons()}</div>
     </div>

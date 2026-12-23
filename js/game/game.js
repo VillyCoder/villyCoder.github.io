@@ -47,7 +47,7 @@ const TIPS = [
 const KEYBOARD_TIPS = ['Pisa el acelerador justo antes del verde para una salida perfecta.', 'Suelta el acelerador un momento y el morro entrará mejor en la curva.'];
 const TOUCH_TIPS = ['Pulsa NITRO justo antes del verde para una salida perfecta.'];
 const FONTS = 'https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;1,700;1,900&display=swap';
-const NO_CONTROLS = { left: false, right: false, gas: false, brake: false, handbrake: false, nitro: false, lookBack: false, touchSteer: 0, touchId: null, touchStartX: 0 };
+const NO_CONTROLS = { left: false, right: false, gas: false, brake: false, handbrake: false, nitro: false, lookBack: false, touchSteer: 0 };
 
 async function loadFonts() {
   const sheet = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: FONTS });
@@ -666,6 +666,7 @@ export async function createGame(root, onProgress, audioContext) {
   const acceptsInput = () => (mode === 'race' || mode === 'count') && !paused && visible;
   function releaseControls() {
     held.clear();
+    touches.clear();
     Object.assign(input, NO_CONTROLS);
   }
   function press(control) {
@@ -704,21 +705,22 @@ export async function createGame(root, onProgress, audioContext) {
     if (control) input[control] = false;
   }
 
-  function onTouchStart(e) {
-    if (!acceptsInput() || input.touchId !== null) return;
-    input.touchId = e.pointerId;
-    input.touchStartX = e.clientX;
-    canvas.setPointerCapture(e.pointerId);
-  }
-  function onTouchMove(e) {
-    if (e.pointerId !== input.touchId) return;
-    input.touchSteer = clamp((e.clientX - input.touchStartX) / 60, -1, 1);
-    hint.hidden = true;
+  // En pantalla táctil se gira tocando el lado izquierdo o el derecho: manda el último dedo que llega
+  const touches = new Map(); // dedo → lado que toca, -1 o 1
+  const steerByTouch = () => (input.touchSteer = [...touches.values()].at(-1) ?? 0);
+  function onTouch(e) {
+    if (e.type === 'pointerdown') {
+      if (!acceptsInput()) return;
+      canvas.setPointerCapture(e.pointerId);
+      hint.hidden = true;
+    } else if (!touches.has(e.pointerId)) return;
+    const { left, width } = canvas.getBoundingClientRect();
+    touches.set(e.pointerId, e.clientX < left + width / 2 ? -1 : 1);
+    steerByTouch();
   }
   function onTouchEnd(e) {
-    if (e.pointerId !== input.touchId) return;
-    input.touchId = null;
-    input.touchSteer = 0;
+    touches.delete(e.pointerId);
+    steerByTouch();
   }
 
   for (const button of root.querySelectorAll('[data-hold]')) {
@@ -742,10 +744,8 @@ export async function createGame(root, onProgress, audioContext) {
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', releaseControls);
-  canvas.addEventListener('pointerdown', onTouchStart);
-  canvas.addEventListener('pointermove', onTouchMove);
-  canvas.addEventListener('pointerup', onTouchEnd);
-  canvas.addEventListener('pointercancel', onTouchEnd);
+  for (const type of ['pointerdown', 'pointermove']) canvas.addEventListener(type, onTouch);
+  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, onTouchEnd);
   canvas.addEventListener('touchmove', e => acceptsInput() && e.preventDefault(), { passive: false });
   // si el sistema recupera la memoria de la gráfica, lo más seguro es volver a la portada del juego
   let isContextLost = false;
