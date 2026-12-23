@@ -1,4 +1,4 @@
-// Sonido del juego con WebAudio. Todo apagado por defecto; se crea al primer toque del usuario.
+// Sonido del juego con WebAudio.
 // Motores, petardazos y gomas son grabaciones reales (ver herramientas/sonidos.mjs): bucles a varias vueltas, con carga y en
 // retención, que se funden entre sí y se aceleran para seguir al motor. Lo demás se sintetiza aquí.
 // Las capas continuas cambian con setTargetAtTime para evitar clics.
@@ -18,7 +18,8 @@ const VOICES = {
 const PULLING = ['idle', 'low', 'middle', 'high']; // de menos a más vueltas
 const COASTING = ['idle', 'coastLow', 'coastHigh'];
 
-export function makeAudio() {
+/** `context`: el AudioContext creado al abrir el juego; sin él, se crea al encender el sonido. */
+export function makeAudio(context) {
   let ac = null; // AudioContext
   let sfxBus = null;
   let musicBus = null;
@@ -38,7 +39,9 @@ export function makeAudio() {
 
   function init() {
     if (ac) return;
-    ac = new (window.AudioContext || window.webkitAudioContext)();
+    ac = context ?? new (window.AudioContext || window.webkitAudioContext)();
+    // en iPhone, que suene también con el interruptor de silencio puesto
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
     const compressor = ac.createDynamicsCompressor();
     compressor.threshold.value = -16;
     compressor.knee.value = 12;
@@ -454,6 +457,9 @@ export function makeAudio() {
       init();
       musicOn = !musicOn;
       refresh();
+    },
+    wake() {
+      if (ac && !isPaused && (sfxOn || musicOn) && ac.state !== 'running') ac.resume();
     },
     pause(value) {
       isPaused = value;

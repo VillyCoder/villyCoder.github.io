@@ -202,6 +202,7 @@ const gameButton = $('#loadGame');
 const REOPEN_KEY = 'dc-reabrir'; // en sessionStorage: la página se ha recargado para abrir el juego con los archivos al día
 let isGameRequested = false;
 let hasFailed = false;
+let audioContext;
 let isReopened = false;
 let hasStorage = true;
 try {
@@ -226,6 +227,8 @@ async function openGame() {
   isGameRequested = true;
   gameButton.disabled = true;
   gameButton.textContent = 'Cargando…';
+  audioContext ??= new (window.AudioContext || window.webkitAudioContext)(); // antes de esperar nada: fuera del toque, no sonaría
+  audioContext.resume();
   try {
     if (hasFailed) return await refreshGame();
     const { createGame } = await import('./game/game.js').catch(async error => {
@@ -234,7 +237,7 @@ async function openGame() {
       await refreshGame().catch(() => { throw error; });
       return new Promise(() => {}); // la página se está recargando
     });
-    await createGame($('#game'), share => isGameRequested && (gameButton.textContent = `Cargando… ${Math.round(share * 100)} %`));
+    await createGame($('#game'), share => isGameRequested && (gameButton.textContent = `Cargando… ${Math.round(share * 100)} %`), audioContext);
   } catch (error) {
     isGameRequested = false;
     hasFailed = true;

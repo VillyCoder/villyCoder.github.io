@@ -38,13 +38,14 @@ const KEYS = {
   arrowup: 'gas', w: 'gas', shift: 'nitro', x: 'nitro', ' ': 'handbrake', v: 'lookBack',
 };
 const TIPS = [
-  'Pisa el acelerador justo antes del verde para una salida perfecta.',
   'El nitro se rellena poco a poco; derrapando, mucho más deprisa.',
   'Pégate a un rival para coger rebufo y sal disparado.',
   'Rozar el muro te deja a un tercio de la velocidad y corta el nitro.',
   'En curva cerrada, frena antes y suelta el freno al girar: frenando, el coche gira menos.',
-  'Suelta el acelerador un momento y el morro entrará mejor en la curva.',
 ];
+// en el móvil el coche acelera solo
+const KEYBOARD_TIPS = ['Pisa el acelerador justo antes del verde para una salida perfecta.', 'Suelta el acelerador un momento y el morro entrará mejor en la curva.'];
+const TOUCH_TIPS = ['Pulsa NITRO justo antes del verde para una salida perfecta.'];
 const FONTS = 'https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;1,700;1,900&display=swap';
 const NO_CONTROLS = { left: false, right: false, gas: false, brake: false, handbrake: false, nitro: false, lookBack: false, touchSteer: 0, touchId: null, touchStartX: 0 };
 
@@ -63,8 +64,11 @@ async function loadFonts() {
 const wait = seconds => new Promise(done => setTimeout(done, seconds * 1000));
 const nextPaint = () => new Promise(done => requestAnimationFrame(() => setTimeout(done)));
 
-/** Monta el juego dentro de `root` y muestra la pantalla de título. `onProgress` recibe la descarga, de 0 a 1. */
-export async function createGame(root, onProgress) {
+/**
+ * Monta el juego dentro de `root` y muestra la pantalla de título. `onProgress` recibe la descarga, de 0 a 1.
+ * `audioContext` se crea en el toque que abre el juego: después, el navegador ya no deja sonar.
+ */
+export async function createGame(root, onProgress, audioContext) {
   await Promise.all([Promise.race([loadFonts(), wait(2.5)]), loadRecords()]);
   const poster = [...root.childNodes];
   root.innerHTML = gameHTML();
@@ -78,6 +82,7 @@ export async function createGame(root, onProgress) {
   const autopilot = options.has('auto'); // ?auto: el jugador conduce solo
   const isTouch = matchMedia('(pointer: coarse)').matches || options.has('movil');
   const tier = isTouch ? TIERS.movil : TIERS.pc;
+  const tips = [...TIPS, ...(isTouch ? TOUCH_TIPS : KEYBOARD_TIPS)];
 
   let engine;
   try {
@@ -90,7 +95,7 @@ export async function createGame(root, onProgress) {
   const camera = makeCamera();
   const effects = makeEffects({ density: isTouch ? 0.5 : 1 });
   const hud = makeHud(hudCanvas);
-  const audio = makeAudio();
+  const audio = makeAudio(audioContext);
 
   /* ---------- Estado ---------- */
   const setup = loadSetup();
@@ -106,7 +111,7 @@ export async function createGame(root, onProgress) {
   let debt = 0; // tiempo aún sin simular
   let countdown = 0;
   let lastCount = 0;
-  let gasPressedAt = Infinity; // cuenta atrás que quedaba al pisar el acelerador antes de salir
+  let gasPressedAt = Infinity; // cuenta atrás que quedaba al pisar el acelerador (en el móvil, el nitro) antes de salir
   let finishDelay = 0;
   let banner = { text: '', color: WHITE, at: 0, until: 0 };
   let revving = 0.16; // vueltas del motor parado en la salida
@@ -307,7 +312,7 @@ export async function createGame(root, onProgress) {
   function readInput() {
     const steer = quantizeSteer(Number(input.right) - Number(input.left) + input.touchSteer);
     const { gas, brake, handbrake, nitro } = input;
-    return { steer, gas, brake, handbrake, nitro };
+    return { steer, gas: gas || isTouch, brake, handbrake, nitro };
   }
 
   function stepCountdown(dt) {
@@ -368,13 +373,14 @@ export async function createGame(root, onProgress) {
     const { player } = sim;
     const isCounting = mode === 'count';
     // en la salida, el motor responde al acelerador en punto muerto
-    revving = isCounting ? revving + ((input.gas ? 0.72 + 0.08 * Math.sin(clock * 21) : 0.16) - revving) * 0.14 : 0.16;
+    const isRevving = input.gas || (isTouch && input.nitro);
+    revving = isCounting ? revving + ((isRevving ? 0.72 + 0.08 * Math.sin(clock * 21) : 0.16) - revving) * 0.14 : 0.16;
     const isTurningHard = !player.drifting && Math.abs(player.steer) > 0.8 && player.speed > 24;
     audio.update({
       active: isRacing(),
       car: player.car,
       rpm: isCounting ? revving : revsOf(player),
-      throttle: isCounting ? Number(input.gas) : player.throttle,
+      throttle: isCounting ? Number(isRevving) : player.throttle,
       isCut: sim.time < player.shiftCutUntil,
       skid: player.air > 0 ? 0 : Math.max(clamp((Math.abs(player.slip) - 0.1) * 2, 0, 1), player.isBraking && player.speed > 20 ? 0.45 : 0, isTurningHard ? 0.3 : 0),
       scrape: player.scrape,
@@ -486,7 +492,7 @@ export async function createGame(root, onProgress) {
       $('[data-load-kanji]').textContent = map.kanji;
       $('[data-load-name]').textContent = map.name;
       $('[data-load-place]').textContent = map.place;
-      $('[data-load-tip]').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+      $('[data-load-tip]').textContent = tips[Math.floor(Math.random() * tips.length)];
       loading.hidden = false;
       await nextPaint();
       await wait(LOADING_SECONDS);
@@ -663,7 +669,8 @@ export async function createGame(root, onProgress) {
     Object.assign(input, NO_CONTROLS);
   }
   function press(control) {
-    if (control === 'gas' && mode === 'count' && !input.gas) gasPressedAt = countdown;
+    const isStarter = control === 'gas' || (isTouch && control === 'nitro');
+    if (isStarter && mode === 'count' && !input[control]) gasPressedAt = countdown;
     input[control] = true;
   }
 
@@ -730,6 +737,8 @@ export async function createGame(root, onProgress) {
     ACTIONS[button.dataset.act]();
     if (isRacing() && !paused) canvas.focus({ preventScroll: true }); // que Espacio vuelva a derrapar
   });
+  // si el navegador no ha dejado sonar al abrir, o iOS ha cortado el audio, vuelve con el siguiente toque
+  for (const type of ['click', 'touchend', 'keydown']) root.addEventListener(type, audio.wake);
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', releaseControls);
@@ -789,6 +798,7 @@ export async function createGame(root, onProgress) {
   };
 
   /* ---------- Arranque ---------- */
+  ACTIONS.sound();
   resize();
   reset({ demo: true });
   show('title');
