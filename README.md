@@ -51,8 +51,9 @@ node --test js/game/rules.test.mjs
 ## Récords
 
 Al acabar una contrarreloj, el piloto escribe su nombre y la marca queda en el ranking de su navegador. Para que la
-vean todos viaja como un aviso (issue) con la repetición de la carrera. La acción `record.yml` vuelve a correrla con las
-mismas reglas y, si el tiempo es real, la apunta en `records.json`.
+vean todos, viaja como un aviso (issue) con la repetición de la carrera. La acción `record.yml` vuelve a correrla con las
+mismas reglas y la apunta en `records.json` con el tiempo que sale. Comprueba que la carrera es posible, no quién la
+conduce.
 
 El aviso puede llegar de dos maneras:
 
@@ -68,8 +69,7 @@ El aviso puede llegar de dos maneras:
 
   y copiar en `MAILBOX` la dirección que devuelve el primer comando.
 
-Cambiar la
-física o un circuito deja sin valor las repeticiones antiguas.
+Cambiar la física o un circuito deja sin valor las repeticiones antiguas.
 
 ## Modelos y texturas
 
@@ -79,4 +79,14 @@ Coches, edificios y texturas se generan por código con Blender 5 y quedan en `a
 blender -b --factory-startup --python herramientas/coches.py
 blender -b --factory-startup --python herramientas/ciudad.py
 blender -b --factory-startup --python herramientas/texturas.py
+```
+
+## Sonidos
+
+El motor, los petardazos y las gomas salen de grabaciones de [Freesound](https://freesound.org) con licencia CC0, de
+Chippy569, modusmogulus y audible-edge. `herramientas/sonidos.mjs` las recorta y las junta; los números de cada una están
+en su cabecera.
+
+```sh
+node herramientas/sonidos.mjs <carpeta con los wav>
 ```

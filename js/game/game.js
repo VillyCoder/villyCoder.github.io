@@ -599,7 +599,8 @@ export async function createGame(root, onProgress) {
     const name = $('#pilot').value.trim();
     const [run, mapId, note, button] = [unsaved, track.map.id, $('[data-save-note]'), $('[data-save-button]')];
     saveLocalTime(mapId, name, run.time);
-    showRanking(mapId, { name, time: run.time });
+    const times = localTable(mapId).filter(r => r.name === name).map(r => r.time);
+    showRanking(mapId, { name, time: Math.min(run.time, ...times) }); // si ya tenía una mejor, es la que cuenta
     button.disabled = true;
     note.textContent = 'Guardada en este navegador.';
     if (!MAILBOX) return;
@@ -658,6 +659,7 @@ export async function createGame(root, onProgress) {
 
   const acceptsInput = () => (mode === 'race' || mode === 'count') && !paused && visible;
   function releaseControls() {
+    held.clear();
     Object.assign(input, NO_CONTROLS);
   }
   function press(control) {
@@ -665,6 +667,7 @@ export async function createGame(root, onProgress) {
     input[control] = true;
   }
 
+  const held = new Set(); // teclas de conducir pulsadas en carrera y aún sin soltar
   function onKeyDown(e) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key.toLowerCase();
@@ -673,6 +676,9 @@ export async function createGame(root, onProgress) {
       setPaused(false);
       return;
     }
+    if (KEYS[key] && (acceptsInput() || mode === 'finish')) held.add(key);
+    // quien cruza la meta acelerando sigue con la tecla pulsada: que no mueva la página ni pulse «Otra vez»
+    if ((mode === 'finish' || mode === 'result') && held.has(key)) e.preventDefault();
     if (!acceptsInput()) return;
     // con el foco en un botón, Espacio lo pulsa: no debe derrapar a la vez
     if (key === ' ' && e.target.closest?.('button')) return;
@@ -685,7 +691,9 @@ export async function createGame(root, onProgress) {
   }
   // sin comprobar acceptsInput: si se suelta en pausa, la tecla no debe quedarse pulsada
   function onKeyUp(e) {
-    const control = KEYS[e.key?.toLowerCase()];
+    const key = e.key?.toLowerCase();
+    held.delete(key);
+    const control = KEYS[key];
     if (control) input[control] = false;
   }
 

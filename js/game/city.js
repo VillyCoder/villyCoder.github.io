@@ -57,7 +57,6 @@ export function buildCity(track, kit) {
 
   /* ---------- Calzada, aceras y muros ---------- */
   const ROAD_COLUMNS = 8;
-  const TOWN = ['street', 'arcade', 'market', 'whitehall', 'embankment', 'southbank'];
   /** Banda a lo largo de un tramo entre dos puntos [x, altura]. */
   function strip(s, t, i, left, right, color, material) {
     const w = Math.hypot(right[0] - left[0], right[1] - left[1]);

@@ -879,7 +879,7 @@ def placa(contorno, grosor, plano, mat, color=None):
     return barrido(s, mat, color, grados=30)
 
 
-# ---------------------------------------------------------------- pintura: mismas vistas que VIEWS en carbody.js
+# ---------------------------------------------------------------- pintura: mismas vistas que VIEWS en livery.js
 
 VISTA_UV = {"left": (0, 0, 1024, 304), "right": (0, 304, 1024, 304), "top": (0, 608, 1024, 432), "front": (0, 1040, 432, 304), "rear": (512, 1040, 432, 304)}
 

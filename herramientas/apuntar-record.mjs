@@ -43,7 +43,8 @@ export function judge(issue, records) {
   const { map, car, isPerfect, replay } = run;
   const track = MAPS[map].name;
   const table = records[map] ?? [];
-  if (table.some(r => r.name !== name && r.replay === replay)) return { message: 'No se apunta: esta repetición ya la envió otra persona.' };
+  // las repeticiones son públicas: retocar un fotograma que no cambia nada da el mismo tiempo exacto con el mismo coche
+  if (table.some(r => r.name !== name && (r.replay === replay || (r.time === time && r.car === car)))) return { message: 'No se apunta: esta repetición ya la envió otra persona.' };
   const previous = table.find(r => r.name === name);
   if (previous && previous.time <= time) {
     return { message: `Comprobado: ${formatTime(time)} en ${track}, pero no mejora tu marca de ${formatTime(previous.time)}.` };

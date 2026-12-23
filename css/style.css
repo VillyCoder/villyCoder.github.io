@@ -276,8 +276,8 @@ b { font-weight: 600; }
 
 /* Rótulo de la portada: letras de chapa y un kanji pintado a spray */
 .logo { position: relative; width: fit-content; }
-.logo__kanji { position: absolute; left: .16em; top: -.2em; white-space: nowrap; font: 900 clamp(5rem, 42cqh, 21rem)/1 var(--kanji); color: var(--lime); opacity: .92; transform: rotate(-7deg); filter: url(#spray); }
-.logo__name { position: relative; margin: clamp(12px, 9cqh, 96px) 0 0; font: italic 900 clamp(3.25rem, 25cqh, 13rem)/.76 var(--race); letter-spacing: -.025em; text-transform: uppercase; color: #f3f4f2; text-shadow: .012em .012em 0 #0b0c0e, .03em .03em 0 #0b0c0e, .045em .045em 0 #0b0c0e; }
+.logo__kanji { position: absolute; left: .16em; top: -.2em; white-space: nowrap; font: 900 clamp(5rem, 36cqh, 21rem)/1 var(--kanji); color: var(--lime); opacity: .92; transform: rotate(-7deg); filter: url(#spray); }
+.logo__name { position: relative; margin: clamp(12px, 7cqh, 96px) 0 0; font: italic 900 clamp(3.25rem, 21.5cqh, 13rem)/.76 var(--race); letter-spacing: -.025em; text-transform: uppercase; color: #f3f4f2; text-shadow: .012em .012em 0 #0b0c0e, .03em .03em 0 #0b0c0e, .045em .045em 0 #0b0c0e; }
 .logo__name em { display: block; margin-left: .32em; }
 .logo__tag { position: relative; margin: .9em 0 0 .3em; width: fit-content; padding: .25em .9em; font: italic 700 clamp(1rem, 3.8cqh, 1.75rem)/1.1 var(--race); color: var(--ink); background: var(--lime); transform: skewX(-10deg); }
 
@@ -365,6 +365,17 @@ b { font-weight: 600; }
 
 .foot { border-top: 1px solid var(--line); padding: 24px 0; font: 400 .75rem var(--mono); color: var(--muted); }
 .foot__in { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+
+/* Móvil apaisado: todo en una pantalla */
+@container (max-height: 480px) and (min-width: 601px) {
+  .game__screen--title { gap: 8px; }
+  .game__screen--title .menu { grid-template-columns: auto auto; justify-content: start; gap: 6px 14px; }
+  .logo__name { font-size: 20cqh; }
+  .gar__tabs, .gar__panel { mask-image: linear-gradient(90deg, #000 90%, transparent); padding-right: 10%; } /* se ve que sigue */
+}
+@container (min-height: 481px) and (min-width: 601px) {
+  .gar__panel[data-panel="race"] { flex-wrap: wrap; }
+}
 
 /* Responsive */
 @media (max-width: 1000px) {

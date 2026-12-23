@@ -8,7 +8,7 @@ export const isPilotName = name => typeof name === 'string' && /^[\p{L}\p{N}][\p
 /** `name` solo lo rellena el buzón; en una issue enviada a mano, el nombre es el del usuario de GitHub. */
 export function recordIssue({ map, car, isPerfect, replay, name }, time) {
   const body = [
-    'Esta marca se comprueba sola: una acción repite la carrera y, si el tiempo es real, la apunta en la tabla.',
+    'Esta marca se comprueba sola: una acción repite la carrera y, si el coche llega a meta, la apunta en la tabla.',
     'No cambies el bloque de abajo.',
     '',
     '```json',

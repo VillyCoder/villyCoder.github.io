@@ -442,7 +442,7 @@ test('récords: el nombre del piloto solo se cree si lo trae el buzón', async (
 });
 
 test('récords: diez por circuito, ordenados y uno por persona, sin tocar los demás ni la tabla recibida', () => {
-  const others = Array.from({ length: 10 }, (_, i) => entry(`p${i}`, RUN.time - 5 + i));
+  const others = Array.from({ length: 10 }, (_, i) => ({ ...entry(`p${i}`, RUN.time - 5 + i), car: 'otro' })); // un empate con el mismo coche se toma por copia
   const before = { [MAP]: others, otro: [entry('x', 1)] };
   const copy = structuredClone(before);
   const { records, message } = judge(issueFrom(RUN), before);
@@ -465,6 +465,7 @@ test('récords: no guarda una marca que no mejora, no entra o es copiada', () =>
   rejected([entry('piloto-1', RUN.time)], /no mejora/);
   rejected(Array.from({ length: 10 }, (_, i) => entry(`p${i}`, 1)), /no entra/);
   rejected([{ ...entry('dueña', RUN.time), replay: RUN.replay }], /otra persona/);
+  rejected([{ ...entry('dueña', RUN.time), car: RUN.car, replay: 'retocada' }], /otra persona/);
 });
 
 test('récords: entrada hostil', () => {

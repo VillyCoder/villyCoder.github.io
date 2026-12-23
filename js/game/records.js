@@ -1,5 +1,5 @@
 // Récords públicos: se leen de records.json y se envían como un aviso (issue) en GitHub, a través del buzón si lo hay.
-// Allí, una acción repite la carrera con estas mismas reglas y solo la apunta si el tiempo es real.
+// Allí, una acción repite la carrera con estas mismas reglas y solo la apunta si da ese tiempo.
 import { recordIssue } from './record-issue.js';
 
 const REPOSITORY = 'https://github.com/VillyCoder/villyCoder.github.io';

@@ -9,8 +9,8 @@ import { clamp, formatTime } from './util.js';
 const COLOR_NAMES = {
   '#d8143c': 'Rojo', '#f2f0ea': 'Blanco', '#14161c': 'Negro', '#1546d6': 'Azul', '#f5b50a': 'Amarillo',
   '#5b2fd0': 'Morado', '#0f9d7a': 'Verde', '#ff6a13': 'Naranja', '#ff5fa2': 'Rosa', '#8a94a3': 'Plata',
-  '#ff2d78': 'Rosa neón', '#19e3ff': 'Cian', '#7b3cff': 'Violeta', '#27f795': 'Verde neón', '#ff7a1a': 'Naranja neón',
-  '#ff2a2a': 'Rojo neón', '#f4f7ff': 'Blanco frío', '#e8e9ee': 'Plata', '#c9a45a': 'Oro', '#1a1b20': 'Negro', '#e8503a': 'Coral',
+  '#ff2d78': 'Rosa', '#19e3ff': 'Cian', '#7b3cff': 'Violeta', '#27f795': 'Verde', '#ff7a1a': 'Naranja',
+  '#ff2a2a': 'Rojo', '#f4f7ff': 'Blanco', '#e8e9ee': 'Plata', '#c9a45a': 'Oro', '#1a1b20': 'Negro', '#e8503a': 'Coral',
 };
 const STATS = [['speed', 'Velocidad'], ['accel', 'Aceleración'], ['steer', 'Giro'], ['drift', 'Derrape']];
 const statFill = v => clamp((v - 0.85) / 0.36, 0.08, 1);
