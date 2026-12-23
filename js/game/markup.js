@@ -18,10 +18,10 @@ export const gameHTML = () => `
     <button type="button" class="game__chip" data-act="view">Cámara</button>
     <button type="button" class="game__chip" data-act="pause">Pausa</button>
   </div>
-  <!-- el derrape, a los dos lados: un pulgar gira y el otro derrapa -->
+  <!-- cada derrape gira hacia su lado: se hace con un solo dedo -->
   <div class="game__pad" hidden>
-    <button type="button" class="game__btn game__btn--drift" data-hold="handbrake" aria-label="Freno de mano para derrapar a la derecha: mantén pulsado">DERRAPE</button>
-    <button type="button" class="game__btn game__btn--drift" data-hold="handbrake" aria-label="Freno de mano para derrapar a la izquierda: mantén pulsado">DERRAPE</button>
+    <button type="button" class="game__btn game__btn--drift" data-hold="handbrake" data-side="-1" aria-label="Derrapar a la izquierda: mantén pulsado">DERRAPE</button>
+    <button type="button" class="game__btn game__btn--drift" data-hold="handbrake" data-side="1" aria-label="Derrapar a la derecha: mantén pulsado">DERRAPE</button>
     <button type="button" class="game__btn" data-hold="brake" aria-label="Freno: mantén pulsado">FRENO</button>
     <button type="button" class="game__btn game__btn--nitro" data-hold="nitro" aria-label="Nitro: mantén pulsado">NITRO</button>
   </div>
@@ -43,7 +43,7 @@ export const gameHTML = () => `
       <ul class="game__keys">
         <li><kbd>↑</kbd> acelerar</li><li><kbd>↓</kbd> frenar</li><li><kbd>←</kbd><kbd>→</kbd> girar</li><li><kbd>Mayús</kbd> nitro</li><li><kbd>Espacio</kbd> derrapar</li>
         <li><kbd>C</kbd> cámara</li><li><kbd>V</kbd> mirar atrás</li><li><kbd>P</kbd> pausa</li>
-        <li class="game__keys-touch">El coche acelera solo. Mantén pulsado el lado izquierdo o el derecho de la pantalla para girar.</li>
+        <li class="game__keys-touch">El coche acelera solo. Mantén pulsado el lado izquierdo o el derecho de la pantalla para girar; cada DERRAPE derrapa hacia su lado.</li>
       </ul>
       <div class="game__toggles">${audioButtons()}</div>
     </div>

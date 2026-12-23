@@ -706,8 +706,8 @@ export async function createGame(root, onProgress, audioContext) {
   }
 
   // En pantalla táctil se gira tocando el lado izquierdo o el derecho: manda el último dedo que llega
-  const touches = new Map(); // dedo → lado que toca, -1 o 1
-  const steerByTouch = () => (input.touchSteer = [...touches.values()].at(-1) ?? 0);
+  const touches = new Map(); // dedo → { side: hacia dónde gira (-1, 0 o 1), control: botón que pulsa }
+  const steerByTouch = () => (input.touchSteer = [...touches.values()].findLast(touch => touch.side)?.side ?? 0);
   function onTouch(e) {
     if (e.type === 'pointerdown') {
       if (!acceptsInput()) return;
@@ -715,12 +715,14 @@ export async function createGame(root, onProgress, audioContext) {
       hint.hidden = true;
     } else if (!touches.has(e.pointerId)) return;
     const { left, width } = canvas.getBoundingClientRect();
-    touches.set(e.pointerId, e.clientX < left + width / 2 ? -1 : 1);
+    touches.set(e.pointerId, { side: e.clientX < left + width / 2 ? -1 : 1 });
     steerByTouch();
   }
   function onTouchEnd(e) {
+    const control = touches.get(e.pointerId)?.control;
     touches.delete(e.pointerId);
     steerByTouch();
+    if (control) input[control] = [...touches.values()].some(touch => touch.control === control); // hay dos botones de derrape
   }
 
   for (const button of root.querySelectorAll('[data-hold]')) {
@@ -728,9 +730,11 @@ export async function createGame(root, onProgress, audioContext) {
     button.addEventListener('pointerdown', e => {
       e.preventDefault();
       button.setPointerCapture(e.pointerId);
+      touches.set(e.pointerId, { side: Number(button.dataset.side ?? 0), control });
+      steerByTouch();
       press(control);
     });
-    for (const type of ['pointerup', 'pointercancel']) button.addEventListener(type, () => (input[control] = false));
+    for (const type of ['pointerup', 'pointercancel']) button.addEventListener(type, onTouchEnd);
   }
   $('[data-save]').addEventListener('submit', saveRecord);
   root.addEventListener('click', e => {
